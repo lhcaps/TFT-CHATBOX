@@ -1,9 +1,15 @@
 """Unit tests for the Set 19: Prismatic Tour (Patch 19.2b) knowledge graph."""
 from __future__ import annotations
 
+import sys
 from collections import Counter
+from pathlib import Path
 
 import networkx as nx
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.graph import knowledge_graph
 from app.graph.builder import build_graph, normalize_id

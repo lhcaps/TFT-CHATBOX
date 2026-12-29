@@ -72,7 +72,7 @@ flowchart LR
 | Check | Result | Evidence |
 |---|---|---|
 | **Set 19 Backend Suite (`pytest`)** | **24 / 24 PASS** (0.67s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
-| **Historical live LLM smoke test** | **75 / 75 PASS** (RTX 4070 Ti SUPER) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
+| **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false` recorded) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
 | **n8n workflow JSON validation** | **4 / 4 valid**, 0 duplicate keys | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Frontend `tsc` + `vite build`** | Exit `0`, 0 errors (34.56 kB CSS) | [`apps/frontend/`](./apps/frontend) |
 | **Headless Chrome CDP QA (4 breakpoints)** | **0 console errors, 0 failed requests, 0 overflow** (`1440/1280/768/375px`) | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |

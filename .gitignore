@@ -1,5 +1,6 @@
 # Python
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *$py.class
 *.so
@@ -46,3 +47,9 @@ Thumbs.db
 # Project specific
 *.egg-info/
 dist/
+
+# Standalone 3D essay build/QA scratch & offline single-file HTML backup
+apps/essay-3d/node_modules/
+apps/essay-3d/dist/
+apps/essay-3d/qa/
+m_i_k_e_spatial_3d_core_gpof_2027_w1_0352.html

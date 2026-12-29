@@ -24,7 +24,9 @@
 | Check | Result |
 |---|---|
 | `py_compile` across backend + Set 19 scripts | **PASS** (exit 0) |
-| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **24 / 24 PASS** (0.67s) — covers Set 19 graph, 94-unit stats, 32 unlocks, `Ionic Spark` collision regression, `QueryRouter` exact-stat injection, SQL RRF migration, SSE order, single retrieval, API auth |
+| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **24 / 24 PASS** (0.61s) — covers Set 19 graph, 94-unit stats, 32 unlocks, `Ionic Spark` collision regression, `QueryRouter` exact-stat injection, SQL RRF migration, SSE order, single retrieval, API auth |
+| Historical Set 17 smoke test (pre-migration baseline) | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, `1716.0s`, `gpu_available: false` recorded in [`smoke_test_results.json`](../apps/backend/scripts/smoke_test_results.json)) |
+| Supabase migrations `0001..0005` (`VECTOR(N)`) | **PASS** — `0001_initial_schema.sql`, `0002_create_function.sql`, `0003_hybrid_search_tft_patch.sql`, and `0005_rag2_entity_filter_and_rrf.sql` consistently use `VECTOR(1024)` for `qwen3-embedding:0.6b` on a fresh DB |
 | n8n JSON strict parse (4 workflows) | **PASS** (0 duplicate keys) |
 | `docker compose -f infra/docker-compose.yml config --quiet` | **PASS** (exit 0, low-RAM limits & log rotation) |
 | Secret audit (`git log -p -- infra/.env`) | **PASS** (0 real secrets/webhooks committed; `infra/.env` untracked) |
