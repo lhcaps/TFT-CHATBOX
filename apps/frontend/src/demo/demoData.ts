@@ -7,6 +7,41 @@ export interface DemoSessionBundle {
 
 export const DEMO_SNAPSHOT_LABEL = 'Set 19 · Patch 19.2b (Snapshot)';
 
+export const SET19_META_COMPS: string[] = [
+  [
+    '### Comp: K/DA Akali & Ahri (Level 8 Cap)',
+    '**Tier:** S | **Top4:** 59.4% | **Avg Place:** 3.82',
+    '**Carry:** Akali (K/DA)',
+    '**Items:** [Bloodthirster] [Infinity Edge] [Adaptive Helm]',
+    '**Units:** Lillia, Neeko, Gragas, Evelynn, Kai\'Sa, Ahri, Leona, Akali (K/DA)',
+    '**Traits:** K/DA (7), Bodyguard (2)',
+  ].join('\n'),
+  [
+    '### Comp: Malzahar Composer -> Baron Nashor 7-Cost',
+    '**Tier:** S | **Top4:** 56.8% | **Avg Place:** 3.94',
+    '**Carry:** Baron Nashor',
+    '**Items:** [Adaptive Helm] [Jeweled Gauntlet] [Nashor\'s Tooth]',
+    '**Units:** Malzahar, Dr. Mundo, Leona, Alistar, Neeko, Lux, Baron Nashor',
+    '**Traits:** One Monster Band (1), Composer (1), Prodigy (2)',
+  ].join('\n'),
+  [
+    '### Comp: True Damage B-Side / Smeech Flex',
+    '**Tier:** A | **Top4:** 53.2% | **Avg Place:** 4.18',
+    '**Carry:** Smeech',
+    '**Items:** [Bloodthirster] [Titan\'s Resolve] [Steadfast Heart]',
+    '**Units:** Kennen, Qiyana, Ekko, Senna, Yasuo, Akali (True Damage), Smeech',
+    '**Traits:** True Damage (5), Slayer (2), Jazz (1)',
+  ].join('\n'),
+  [
+    '### Comp: Ionic Spark Jinx & Annie Tempo',
+    '**Tier:** A | **Top4:** 51.9% | **Avg Place:** 4.26',
+    '**Carry:** Jinx',
+    '**Items:** [Guinsoo\'s Rageblade] [Last Whisper] [Infinity Edge]',
+    '**Units:** Elise, Yunara, Annie, Lux, Tibbers, Aurora, Jinx, Shyvana',
+    '**Traits:** Ionic Spark (7), Frontman (2), Bodyguard (2)',
+  ].join('\n'),
+];
+
 export const DEMO_CITATIONS: Record<string, Citation> = {
   cdragon: {
     id: 'cit-1',
@@ -126,23 +161,58 @@ export const STARTER_PROMPTS: Record<Mode, string[]> = {
 
 export function getDemoSuggestions(lastMessage: string): Suggestion[] {
   const low = lastMessage.toLowerCase();
+  if (low.includes('not in tft set 19')) {
+    return [
+      { text: 'What can I build with Dr. Mundo?', type: 'champion' },
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
+      { text: 'What can I build with Malzahar?', type: 'champion' },
+    ];
+  }
+  if (low.includes('comp:') || low.includes('tier s') || low.includes('meta snapshot')) {
+    return [
+      { text: 'What can I build with Malzahar?', type: 'champion' },
+      { text: 'How to unlock Sona?', type: 'champion' },
+      { text: 'Patch 19.2b nerfs to Annie and Jax', type: 'general' },
+    ];
+  }
+  if (low.includes('malzahar')) {
+    return [
+      { text: 'Baron Nashor 7-cost stats and unlock', type: 'champion' },
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
+      { text: 'Compare all 5 Prismatic Tour quests', type: 'trait' },
+    ];
+  }
+  if (low.includes('sona')) {
+    return [
+      { text: 'How to unlock Rakan or Smeech?', type: 'champion' },
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
+      { text: 'Patch 19.2 item buffs summary', type: 'item' },
+    ];
+  }
+  if (low.includes('renekton')) {
+    return [
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
+      { text: 'What can I build with Malzahar?', type: 'champion' },
+      { text: 'Patch 19.2 item buffs summary', type: 'item' },
+    ];
+  }
   if (low.includes('annie') || low.includes('jax') || low.includes('19.2b')) {
     return [
       { text: 'How to unlock Sona or Smeech 7-cost?', type: 'champion' },
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
       { text: 'Patch 19.2 item buffs summary', type: 'item' },
-      { text: 'Is Annie/Jax reroll still viable?', type: 'general' },
     ];
   }
   if (low.includes('baron') || low.includes('unlock') || low.includes('7-cost')) {
     return [
-      { text: 'List all 4 seven-cost unlock quests', type: 'general' },
+      { text: 'What can I build with Malzahar?', type: 'champion' },
       { text: 'Compare all 5 Prismatic Tour quests', type: 'trait' },
-      { text: 'Patch 19.2b nerfs to Annie and Jax', type: 'champion' },
+      { text: 'Best meta builds for Patch 19.2b', type: 'general' },
     ];
   }
   return [
-    { text: 'Patch 19.2b nerfs to Annie and Jax', type: 'champion' },
-    { text: 'Baron Nashor 7-cost stats and unlock', type: 'champion' },
-    { text: 'Compare all 5 Prismatic Tour quests', type: 'trait' },
+    { text: 'Best meta builds for Patch 19.2b', type: 'general' },
+    { text: 'What can I build with Malzahar?', type: 'champion' },
+    { text: 'How to unlock Sona?', type: 'champion' },
   ];
 }
