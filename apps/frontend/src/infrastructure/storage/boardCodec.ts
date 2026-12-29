@@ -1,6 +1,16 @@
-// Compact URL hash codec for sharing Hexline Builder snapshots (including unlockedUnitIds).
+// Compact URL hash codec for sharing Hexline Builder snapshots (incl. unlockedUnitIds, encounter, extra slots).
 
 import type { BenchUnit, BuilderIndex, BuilderSnapshot, HexUnit, StageKey } from '../../domain/entities/builder';
+import type { EncounterId } from '../../domain/entities/encounter';
+
+const VALID_ENCOUNTERS = new Set<EncounterId>([
+  'standard',
+  'scuttle_puddle',
+  'prismatic_party',
+  'artifact_anvil',
+  'spatula_start',
+  'three_cost_start',
+]);
 
 export function encodeBoardHash(snap: BuilderSnapshot): string {
   const compact: {
@@ -12,6 +22,8 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
     b?: Array<[number, string, number, string[]]>;
     g?: string[];
     ul?: string[];
+    e?: EncounterId;
+    x?: number;
   } = {
     s: snap.stage,
     l: snap.level,
@@ -33,6 +45,12 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
   }
   if (snap.unlockedUnitIds && snap.unlockedUnitIds.length > 0) {
     compact.ul = snap.unlockedUnitIds.slice(0, 32);
+  }
+  if (snap.encounterId && snap.encounterId !== 'standard') {
+    compact.e = snap.encounterId;
+  }
+  if (snap.manualExtraSlots && snap.manualExtraSlots > 0) {
+    compact.x = Math.min(3, snap.manualExtraSlots);
   }
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
@@ -58,6 +76,8 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       b?: Array<[number, string, number?, string[]?]>;
       g?: string[];
       ul?: string[];
+      e?: string;
+      x?: number;
     };
     const stage: StageKey =
       raw.s === 'stage2' || raw.s === 'stage3' || raw.s === 'stage4' || raw.s === 'stage5'
@@ -85,6 +105,9 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
     const unlockedUnitIds = (Array.isArray(raw.ul) ? raw.ul : [])
       .filter((uid) => Boolean(index.unitsById.get(uid)?.unlock))
       .slice(0, 32);
+    const encounterId: EncounterId =
+      raw.e && VALID_ENCOUNTERS.has(raw.e as EncounterId) ? (raw.e as EncounterId) : 'standard';
+    const manualExtraSlots = Math.max(0, Math.min(3, Number(raw.x) || 0));
     let bench: Array<BenchUnit | null> | undefined = undefined;
     if (Array.isArray(raw.b) && raw.b.length > 0) {
       bench = Array.from({ length: 9 }, () => null);
@@ -107,6 +130,8 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       ...(completedItemBag.length > 0 ? { completedItemBag } : {}),
       ...(bench ? { bench } : {}),
       ...(unlockedUnitIds.length > 0 ? { unlockedUnitIds } : {}),
+      ...(encounterId !== 'standard' ? { encounterId } : {}),
+      ...(manualExtraSlots > 0 ? { manualExtraSlots } : {}),
     };
   } catch {
     return null;

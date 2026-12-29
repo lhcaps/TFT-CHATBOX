@@ -1,6 +1,7 @@
 // Pure domain entities for match economy, streaks, augments, and shop odds.
 
 import type { BenchUnit, HexUnit } from './builder';
+import type { EncounterId } from './encounter';
 
 export interface RoundEntry {
   stage: number;
@@ -10,7 +11,7 @@ export interface RoundEntry {
   level: number;
   xp: number;
   streak: number;
-  result: 'win' | 'loss' | 'init';
+  result: 'win' | 'loss' | 'carousel' | 'pve' | 'init';
   deltaHp: number;
   boardSummary: string;
   snapshotUnits?: HexUnit[];
@@ -24,6 +25,7 @@ export interface MatchState {
   gold: number;  // 0..200
   xp: number;
   streak: number; // -10..+10 (negative = loss streak, positive = win streak)
+  encounterId?: EncounterId;
   history: RoundEntry[];
 }
 
@@ -86,6 +88,14 @@ export interface EffectiveStatBreakdown {
   fromItems: { hp: number; adPct: number; ap: number; asPct: number; armor: number; mr: number };
   fromAugments: { hp: number; adPct: number; ap: number; asPct: number; armor: number; mr: number };
   total: { hp: number | null; ad: number; ap: number; as: number; armor: number; mr: number };
+}
+
+export interface AugmentAdvice {
+  augmentId: string;
+  score: number; // 0..100
+  grade: 'S' | 'A' | 'B' | 'C';
+  reasonVi: string;
+  reasonEn: string;
 }
 
 export interface RollOddsResult {

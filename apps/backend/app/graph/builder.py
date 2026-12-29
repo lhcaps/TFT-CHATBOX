@@ -185,7 +185,67 @@ def _build_set19_graph(data_pack: dict[str, Any]) -> nx.MultiDiGraph:
 
     # 7. ITEM_FOR_CHAMPION heuristic edges
     assign_item_edges(G, champions_raw, items_raw)
+
+    # 8. Optional Challenger Meta Snapshot enrichment (VN2 + KR CO_PLAYED_WITH + trios + meta comps)
+    _enrich_graph_with_meta_snapshot(G)
     return G
+
+
+def _enrich_graph_with_meta_snapshot(G: nx.MultiDiGraph) -> None:
+    """Attach anonymized VN2+KR Challenger item trios, comps, and CO_PLAYED_WITH edges if present."""
+    from pathlib import Path
+    import json
+
+    snap_path = Path(__file__).resolve().parents[3] / "frontend" / "public" / "data" / "challenger_meta_snapshot.json"
+    if not snap_path.exists():
+        return
+    try:
+        snap = json.loads(snap_path.read_text(encoding="utf-8"))
+    except Exception:
+        return
+
+    meta = snap.get("meta") or {}
+    G.graph["challenger_meta"] = meta
+    G.graph["meta_comps"] = list(snap.get("comp_stats") or [])
+
+    for uid, udata in (snap.get("unit_item_stats") or {}).items():
+        if uid in G:
+            G.nodes[uid]["challenger_items"] = udata
+
+    for uid, trios in (snap.get("unit_item_trios") or {}).items():
+        if uid in G:
+            G.nodes[uid]["challenger_trios"] = trios
+
+    for comp in snap.get("comp_stats") or []:
+        carry = comp.get("primary_carry")
+        if carry and carry in G:
+            existing = list(G.nodes[carry].get("meta_comps") or [])
+            existing.append({
+                "comp_key": comp.get("comp_key"),
+                "traits": comp.get("traits"),
+                "sample_size": comp.get("sample_size"),
+                "avg_placement": comp.get("avg_placement"),
+                "top4_rate": comp.get("top4_rate"),
+                "region_split": comp.get("region_split"),
+            })
+            G.nodes[carry]["meta_comps"] = existing[:3]
+
+    for uid, partners in (snap.get("unit_cooccurrence") or {}).items():
+        if uid not in G:
+            continue
+        for p in partners:
+            pid = p.get("unit_id")
+            if not pid or pid not in G:
+                continue
+            G.add_edge(
+                uid,
+                pid,
+                edge_type="CO_PLAYED_WITH",
+                co_rate=p.get("co_rate"),
+                avg_placement=p.get("avg_placement"),
+                n=p.get("count"),
+                is_cross_trait=p.get("is_cross_trait"),
+            )
 
 
 def _build_legacy_set17_graph() -> nx.MultiDiGraph:

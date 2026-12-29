@@ -46,9 +46,13 @@ function loadInitialBuilder(): BuilderState {
           stage: parsed.stage ?? 'stage2',
           level: parsed.level,
           units: parsed.units,
+          bench: Array.isArray(parsed.bench) ? parsed.bench : undefined,
           heldComponents: Array.isArray(parsed.heldComponents) ? parsed.heldComponents : [],
+          completedItemBag: Array.isArray(parsed.completedItemBag) ? parsed.completedItemBag : undefined,
           augments: Array.isArray(parsed.augments) ? parsed.augments : [],
           unlockedUnitIds: Array.isArray(parsed.unlockedUnitIds) ? parsed.unlockedUnitIds : [],
+          encounterId: parsed.encounterId,
+          manualExtraSlots: typeof parsed.manualExtraSlots === 'number' ? parsed.manualExtraSlots : 0,
         };
       }
     }

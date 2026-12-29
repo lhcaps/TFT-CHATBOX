@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, RefreshCw, Send, X } from 'lucide-react';
 import type { PositionAction } from '../../../domain/entities/chat';
-import type { UiLang, Vn2ChallengerSnapshot } from '../../../domain/entities/tft';
+import type { ChallengerMetaSnapshot, UiLang } from '../../../domain/entities/tft';
 import type { UnlockEvalReport } from '../../../domain/entities/unlock';
 import type { HexUnit } from '../../../domain/rules/boardRules';
 import {
@@ -57,7 +57,7 @@ async function downscaleImageToJpegBase64(file: File, maxDim = 1024): Promise<st
 interface BuilderCoachBubbleProps {
   context: LiveCoachContext;
   unlockEval?: UnlockEvalReport | null;
-  vn2Snapshot?: Vn2ChallengerSnapshot | null;
+  vn2Snapshot?: ChallengerMetaSnapshot | null;
   lang: UiLang;
   isDemoMode: boolean;
   boardFingerprint: string;

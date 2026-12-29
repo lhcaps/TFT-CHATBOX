@@ -3,14 +3,14 @@
 
 import type { PositionAction, PositionPresetKey } from '../domain/entities/chat';
 import type { BoardContextPayload } from '../domain/entities/tacticalContext';
-import type { Vn2ChallengerSnapshot } from '../domain/entities/tft';
+import type { ChallengerMetaSnapshot } from '../domain/entities/tft';
 import type { UnlockEvalReport } from '../domain/entities/unlock';
 import type { LiveCoachContext } from './challengerCoach';
 
 export function serializeTacticalContext(
   ctx: LiveCoachContext,
   unlockEval?: UnlockEvalReport | null,
-  vn2Snapshot?: Vn2ChallengerSnapshot | null,
+  metaSnapshot?: ChallengerMetaSnapshot | null,
 ): BoardContextPayload {
   const missingUtility: string[] = [];
   if (!ctx.utility.sunder.active) missingUtility.push('sunder');
@@ -78,11 +78,11 @@ export function serializeTacticalContext(
         }
       : null,
     vn2Ref:
-      vn2Snapshot && vn2Snapshot.boards_parsed > 0
+      metaSnapshot && metaSnapshot.meta.boards_parsed > 0
         ? {
-            patch: vn2Snapshot.patch,
-            boardsParsed: vn2Snapshot.boards_parsed,
-            topComps: vn2Snapshot.comp_stats.slice(0, 3).map((c) => c.comp_key),
+            patch: metaSnapshot.meta.patch_window,
+            boardsParsed: metaSnapshot.meta.boards_parsed,
+            topComps: metaSnapshot.comp_stats.slice(0, 3).map((c) => c.comp_key),
           }
         : null,
   };

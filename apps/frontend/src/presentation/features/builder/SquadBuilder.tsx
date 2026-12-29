@@ -2,8 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { CheckCircle2, Copy, Hammer, Heart, LockOpen, Magnet, Plus, Sparkles, Wand2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { UiLang } from '../../../domain/entities/tft';
+import type { EncounterId } from '../../../domain/entities/encounter';
 import type { Set19FullData, Set19ItemFull } from '../../../infrastructure/loaders/set19FullLoader';
-import { loadVn2Snapshot, type Vn2ChallengerSnapshot } from '../../../infrastructure/loaders/vn2SnapshotLoader';
+import { loadMetaSnapshot, type ChallengerMetaSnapshot } from '../../../infrastructure/loaders/metaSnapshotLoader';
 import { analyzeAugmentBalance, buildAugmentClassMap } from '../../../domain/rules/augmentClassifier';
 import { evaluateAllUnlocks } from '../../../domain/rules/unlockEngine';
 import {
@@ -17,7 +18,22 @@ import {
   type BenchUnit,
   type MergeCandidate,
 } from '../../../domain/rules/benchEngine';
-import { STAGE_LABELS, buildBuilderIndex, canEquipItem, checkPositioning, computeActiveTraits, findAutoHex, findBreakpointClosers, scanBoardUtility, type BuilderDensity, type BuilderSnapshot, type HexUnit, type StageKey } from '../../../domain/rules/boardRules';
+import {
+  STAGE_LABELS,
+  buildBuilderIndex,
+  calcAutoExtraTeamSlots,
+  canEquipItem,
+  checkPositioning,
+  computeActiveTraits,
+  findAutoHex,
+  findBreakpointClosers,
+  findChallengerFlexPartners,
+  scanBoardUtility,
+  type BuilderDensity,
+  type BuilderSnapshot,
+  type HexUnit,
+  type StageKey,
+} from '../../../domain/rules/boardRules';
 import { encodeBoardHash } from '../../../infrastructure/storage/boardCodec';
 import {
   CONSUMABLES_META,
@@ -30,13 +46,14 @@ import {
 } from '../../../domain/rules/consumablesEngine';
 import {
   XP_TO_NEXT,
+  applyNonPvpRound,
   applyRoundOutcome,
   calcMaxInterest,
   createInitialMatchState,
   evaluateEconVerdict,
   type MatchState,
 } from '../../../domain/rules/econEngine';
-import { recommendSlams } from '../../../domain/rules/itemSlamEngine';
+import { evaluateSpatulaDecision, recommendSlams } from '../../../domain/rules/itemSlamEngine';
 import {
   ENEMY_THREAT_CHIPS,
   applyPositioningPreset,
@@ -125,7 +142,10 @@ export function SquadBuilder({
 }: SquadBuilderProps) {
   const [density, setDensity] = useState<BuilderDensity>(loadDensity);
   const [match, setMatch] = useState<MatchState>(loadMatchState);
-  const [vn2Snapshot, setVn2Snapshot] = useState<Vn2ChallengerSnapshot | null>(null);
+  const [vn2Snapshot, setVn2Snapshot] = useState<ChallengerMetaSnapshot | null>(null);
+  const [lossOpen, setLossOpen] = useState(false);
+  const [hoveredHex, setHoveredHex] = useState<{ row: number; col: number } | null>(null);
+  const [hoveredBench, setHoveredBench] = useState<number | null>(null);
   const [contestedMode, setContestedMode] = useState(false);
   const [activePlaybookId, setActivePlaybookId] = useState<string | null>(null);
   const [armedItemId, setArmedItemId] = useState<string | null>(null);
@@ -141,6 +161,13 @@ export function SquadBuilder({
   const undoStackRef = useRef<BuilderSnapshot[]>([]);
   const stateRef = useRef<BuilderSnapshot>(state);
   stateRef.current = state;
+  const hoveredHexRef = useRef(hoveredHex);
+  hoveredHexRef.current = hoveredHex;
+  const hoveredBenchRef = useRef(hoveredBench);
+  hoveredBenchRef.current = hoveredBench;
+  const buyXpRef = useRef<() => void>(() => {});
+  const sellDropRef = useRef<(d: { fromBoard?: string; fromBench?: number }) => void>(() => {});
+  const winOrAdvanceRef = useRef<() => void>(() => {});
   const [undoCount, setUndoCount] = useState(0);
 
   const index = useMemo(() => (data ? buildBuilderIndex(data) : null), [data]);
@@ -149,7 +176,7 @@ export function SquadBuilder({
   const completedBag = useMemo(() => state.completedItemBag ?? [], [state.completedItemBag]);
 
   useEffect(() => {
-    void loadVn2Snapshot().then((snap) => setVn2Snapshot(snap));
+    void loadMetaSnapshot().then((snap) => setVn2Snapshot(snap));
   }, []);
 
   useEffect(() => {
@@ -164,7 +191,7 @@ export function SquadBuilder({
       const prev = stateRef.current;
       const next = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn;
       if (next === prev) return;
-      undoStackRef.current = [...undoStackRef.current.slice(-9), prev];
+      undoStackRef.current = [...undoStackRef.current.slice(-14), prev];
       stateRef.current = next;
       setUndoCount(undoStackRef.current.length);
       onChange(next);
@@ -184,16 +211,46 @@ export function SquadBuilder({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (inInput) return;
         e.preventDefault();
         handleUndo();
-      } else if (e.key === 'Escape') {
+        return;
+      }
+      if (e.key === 'Escape') {
         setArmedItemId(null);
         setArmedConsumable(null);
         setAnvilOpen(false);
         setCoachOpen(false);
+        setLossOpen(false);
+        return;
+      }
+      if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f') {
+        e.preventDefault();
+        buyXpRef.current();
+      } else if (k === 'd') {
+        e.preventDefault();
+        setMatch((m) => (m.gold >= 2 ? { ...m, gold: m.gold - 2 } : m));
+      } else if (k === 'e') {
+        if (hoveredHexRef.current) {
+          e.preventDefault();
+          sellDropRef.current({ fromBoard: `${hoveredHexRef.current.row},${hoveredHexRef.current.col}` });
+          setHoveredHex(null);
+        } else if (hoveredBenchRef.current !== null) {
+          e.preventDefault();
+          sellDropRef.current({ fromBench: hoveredBenchRef.current });
+          setHoveredBench(null);
+        }
+      } else if (k === 'w') {
+        e.preventDefault();
+        winOrAdvanceRef.current();
+      } else if (k === 'l') {
+        e.preventDefault();
+        setLossOpen((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -209,7 +266,19 @@ export function SquadBuilder({
     const matchedPlaybooks = matchPlaybooks(state.units, state.heldComponents, index);
     const selectedPb =
       SET19_PLAYBOOKS.find((p) => p.id === activePlaybookId) ?? matchedPlaybooks[0]?.playbook ?? null;
-    const slamReport = recommendSlams(state.heldComponents, state.units, selectedPb, utility, state.stage, index, lang);
+    const encounterId: EncounterId = match.encounterId ?? state.encounterId ?? 'standard';
+    const autoExtraSlots = calcAutoExtraTeamSlots(state.units, completedBag, state.augments, index);
+    const effectiveTeamCap = state.level + autoExtraSlots + (state.manualExtraSlots ?? 0);
+    const slamReport = recommendSlams(state.heldComponents, state.units, selectedPb, utility, state.stage, index, lang, vn2Snapshot);
+    const spatulaVerdict = evaluateSpatulaDecision({
+      heldComponents: state.heldComponents,
+      activeTraits,
+      encounterId,
+      stage: match.stage,
+      hp: match.hp,
+      index,
+    });
+    const flexPartners = findChallengerFlexPartners(state.units, vn2Snapshot, index, lang, 2);
 
     const maxInterest = calcMaxInterest(state.augments, augClassMap);
     const copiesMap = aggregateCopyCounts(state.units, bench);
@@ -272,8 +341,13 @@ export function SquadBuilder({
       topRollOdds,
       augmentBalance,
       unlockEval,
+      encounterId,
+      autoExtraSlots,
+      effectiveTeamCap,
+      spatulaVerdict,
+      flexPartners,
     };
-  }, [index, augClassMap, state, bench, match, contestedMode, activePlaybookId, lang]);
+  }, [index, augClassMap, state, bench, match, contestedMode, activePlaybookId, lang, vn2Snapshot]);
 
   // Actions
   const handleSelectStage = (sk: StageKey) => {
@@ -295,13 +369,34 @@ export function SquadBuilder({
   const handleAddUnitAt = (unitId: string, row: number, col: number) => {
     if (!index) return;
     commit((prev) => {
+      const cap =
+        prev.level +
+        calcAutoExtraTeamSlots(prev.units, prev.completedItemBag ?? [], prev.augments, index) +
+        (prev.manualExtraSlots ?? 0);
       const existing = prev.units.find((u) => u.row === row && u.col === col);
       const rest = prev.units.filter((u) => !(u.row === row && u.col === col));
-      if (!existing && prev.units.length >= prev.level) {
-        toast.info(lang === 'vi' ? `Đủ trần Cấp ${prev.level}.` : `Board cap (${prev.level}) reached.`);
+      if (!existing && prev.units.length >= cap) {
+        toast.info(lang === 'vi' ? `Đủ trần (${cap}).` : `Board cap (${cap}) reached.`);
         return prev;
       }
       return { ...prev, units: [...rest, { unitId, row, col, star: 1, itemIds: [] }] };
+    });
+  };
+
+  const handleQuickAddToBench = (unitId: string) => {
+    if (!index) return;
+    const unit = index.unitsById.get(unitId);
+    if (!unit) return;
+    commit((prev) => {
+      const curBench = normalizeBench(prev.bench);
+      const emptyB = curBench.findIndex((b) => b === null);
+      if (emptyB >= 0) {
+        curBench[emptyB] = { unitId, star: 1, itemIds: [] };
+        toast.info(lang === 'vi' ? `Đã đưa ${unit.viName} xuống Hàng Chờ` : `Sent ${unit.displayName} to Bench`);
+        return { ...prev, bench: curBench };
+      }
+      toast.info(lang === 'vi' ? 'Hàng chờ đã đầy (9/9).' : 'Bench is full (9/9).');
+      return prev;
     });
   };
 
@@ -310,8 +405,12 @@ export function SquadBuilder({
     const unit = index.unitsById.get(unitId);
     if (!unit) return;
     commit((prev) => {
+      const cap =
+        prev.level +
+        calcAutoExtraTeamSlots(prev.units, prev.completedItemBag ?? [], prev.augments, index) +
+        (prev.manualExtraSlots ?? 0);
       const curBench = normalizeBench(prev.bench);
-      const pos = prev.units.length < prev.level ? findAutoHex(unit, prev.units) : null;
+      const pos = prev.units.length < cap ? findAutoHex(unit, prev.units) : null;
       if (pos) {
         return { ...prev, units: [...prev.units, { unitId, row: pos.row, col: pos.col, star: 1, itemIds: [] }] };
       }
@@ -340,13 +439,18 @@ export function SquadBuilder({
   };
 
   const handleMoveBenchToHex = (benchIdx: number, row: number, col: number) => {
+    if (!index) return;
     commit((prev) => {
+      const cap =
+        prev.level +
+        calcAutoExtraTeamSlots(prev.units, prev.completedItemBag ?? [], prev.augments, index) +
+        (prev.manualExtraSlots ?? 0);
       const curBench = normalizeBench(prev.bench);
       const bUnit = curBench[benchIdx];
       if (!bUnit) return prev;
       const dst = prev.units.find((u) => u.row === row && u.col === col);
-      if (!dst && prev.units.length >= prev.level) {
-        toast.info(lang === 'vi' ? `Đủ trần Cấp ${prev.level}.` : `Board cap reached.`);
+      if (!dst && prev.units.length >= cap) {
+        toast.info(lang === 'vi' ? `Đủ trần (${cap}).` : `Board cap (${cap}) reached.`);
         return prev;
       }
       const others = prev.units.filter((u) => !(u.row === row && u.col === col));
@@ -708,8 +812,12 @@ export function SquadBuilder({
     const unit = index.unitsById.get(b.unitId);
     if (!unit) return;
     commit((prev) => {
+      const cap =
+        prev.level +
+        calcAutoExtraTeamSlots(prev.units, prev.completedItemBag ?? [], prev.augments, index) +
+        (prev.manualExtraSlots ?? 0);
       const curBench = normalizeBench(prev.bench);
-      if (prev.units.length >= prev.level) return prev;
+      if (prev.units.length >= cap) return prev;
       const pos = findAutoHex(unit, prev.units);
       if (!pos) return prev;
       curBench[benchIdx] = null;
@@ -807,6 +915,29 @@ export function SquadBuilder({
     }
   };
 
+  const handleAdvanceNonPvp = (phase: 'carousel' | 'pve') => {
+    if (!telemetry) return;
+    const summary = state.units.map((u) => index?.unitsById.get(u.unitId)?.displayName ?? u.unitId).slice(0, 4).join(', ');
+    const { nextState, nextLevel, goldGained } = applyNonPvpRound(
+      match,
+      phase,
+      telemetry.maxInterest,
+      state.level,
+      telemetry.encounterId,
+      summary,
+      state.units,
+      bench,
+    );
+    const stageKey = (`stage${Math.min(5, Math.max(2, nextState.stage))}`) as StageKey;
+    setMatch(nextState);
+    if (nextLevel !== state.level || stageKey !== state.stage) {
+      commit((prev) => ({ ...prev, level: nextLevel, stage: stageKey }));
+    }
+    if (phase === 'pve' && goldGained > 0) {
+      toast.success(lang === 'vi' ? `Qua quái: +${goldGained}g · +2 XP` : `Cleared PvE: +${goldGained}g · +2 XP`);
+    }
+  };
+
   const handleBuyXp = () => {
     if (match.gold < 4 || state.level >= 10) return;
     let nextXp = match.xp + 4;
@@ -817,6 +948,14 @@ export function SquadBuilder({
     }
     setMatch((m) => ({ ...m, gold: Math.max(0, m.gold - 4), xp: nextXp }));
     if (nextLvl !== state.level) commit((prev) => ({ ...prev, level: nextLvl }));
+  };
+
+  buyXpRef.current = handleBuyXp;
+  sellDropRef.current = handleSellDrop;
+  winOrAdvanceRef.current = () => {
+    if (match.round === 4 && match.stage <= 6) handleAdvanceNonPvp('carousel');
+    else if (match.round === 7) handleAdvanceNonPvp('pve');
+    else handleRecordOutcome('win', 0);
   };
 
   const handleClaimXp = (amount: number) => {
@@ -945,15 +1084,24 @@ export function SquadBuilder({
         <StageTimelineBar
           stageKey={state.stage}
           match={match}
+          encounterId={telemetry.encounterId}
+          spatulaVerdict={telemetry.spatulaVerdict}
           density={density}
           undoCount={undoCount}
           coachOpen={coachOpen}
           coachDirty={coachDirty}
+          lossOpenExternal={lossOpen}
+          onLossOpenChange={setLossOpen}
           lang={lang}
+          onSelectEncounter={(eid) => {
+            setMatch((m) => ({ ...m, encounterId: eid }));
+            commit((prev) => ({ ...prev, encounterId: eid }));
+          }}
           onSelectStage={handleSelectStage}
           onJumpRound={handleJumpRound}
           onRecordWin={() => handleRecordOutcome('win', 0)}
           onRecordLoss={(dmg) => handleRecordOutcome('loss', dmg)}
+          onAdvanceNonPvp={handleAdvanceNonPvp}
           onRevertTo={(idx) => {
             const h = match.history[idx];
             if (!h) return;
@@ -984,7 +1132,10 @@ export function SquadBuilder({
             toast.success(lang === 'vi' ? 'Đã sao chép link đội hình!' : 'Share link copied!');
           }}
           onChangeDensity={setDensity}
-          onResetMatch={() => setMatch(createInitialMatchState())}
+          onResetMatch={() => {
+            const eid = telemetry.encounterId;
+            setMatch(createInitialMatchState(eid));
+          }}
           onToggleCoach={() => {
             setCoachOpen((v) => !v);
             setCoachDirty(false);
@@ -1205,6 +1356,35 @@ export function SquadBuilder({
                     ))}
                   </div>
                 )}
+
+                {telemetry.flexPartners.length > 0 && (
+                  <div className="mt-2 pt-2 border-t border-border/60 space-y-1" data-challenger-flex="true">
+                    <div className="ui-text-xs font-mono uppercase tracking-wider text-ok">
+                      {lang === 'vi' ? 'Kẹp Thách Đấu' : 'Flex Partners'}
+                    </div>
+                    {telemetry.flexPartners.map((fp) => (
+                      <button
+                        key={fp.unit.id}
+                        type="button"
+                        onClick={() => handleQuickAddUnit(fp.unit.id)}
+                        className="w-full flex items-center justify-between gap-1.5 p-1 rounded border border-ok/30 bg-canvas hover:border-ok text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <GameIcon src={fp.unit.icon} alt={fp.unit.displayName} size="xs" tierRing="border-ok/50" />
+                          <div className="min-w-0">
+                            <div className="ui-text-xs font-medium text-ink truncate">
+                              {lang === 'vi' ? fp.unit.viName : fp.unit.displayName}
+                            </div>
+                            <div className="text-[10.5px] font-mono text-ok/90 truncate tabular-nums">
+                              {Math.round(fp.partner.co_rate * 100)}% · #{fp.partner.avg_placement}
+                            </div>
+                          </div>
+                        </div>
+                        <Plus className="w-3.5 h-3.5 text-ok shrink-0" strokeWidth={2} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
           </aside>
@@ -1251,6 +1431,7 @@ export function SquadBuilder({
                 onDropUnit={handleAddUnitAt}
                 onQuickAddUnit={handleQuickAddUnit}
                 onToggleUnlocked={handleToggleUnlocked}
+                onHoverHex={setHoveredHex}
                 onMoveHex={handleMoveHex}
                 onMoveBenchToHex={handleMoveBenchToHex}
                 onMoveEquippedItem={(payload, r, c) => handleMoveEquippedItem(payload, { kind: 'board', row: r, col: c })}
@@ -1288,6 +1469,7 @@ export function SquadBuilder({
               onSellDrop={handleSellDrop}
               onClickBenchSlot={handleClickBenchSlot}
               onUnequipBenchItem={handleUnequipBenchItem}
+              onHoverBenchSlot={setHoveredBench}
               onMerge={handleMerge}
               onApplySellSuggestion={handleApplySellSuggestion}
             />
@@ -1316,14 +1498,18 @@ export function SquadBuilder({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-baseline gap-1.5">
-                  <span
+                <div className="flex items-baseline gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={150}
+                    aria-label="HP"
                     data-hero-hp="true"
+                    value={match.hp}
+                    onChange={(e) => setMatch((m) => ({ ...m, hp: Math.max(0, Math.min(150, Number(e.target.value) || 0)) }))}
                     style={{ fontSize: 'clamp(24px, 1.8vw, 34px)', lineHeight: 1 }}
-                    className={`font-mono font-bold tabular-nums tracking-tight ${hpTextCls}`}
-                  >
-                    {match.hp}
-                  </span>
+                    className={`w-[3.1ch] bg-transparent font-mono font-bold tabular-nums tracking-tight focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${hpTextCls}`}
+                  />
                   <span className="font-mono ui-text-xs text-ink-muted font-semibold">HP</span>
                 </div>
                 <div className="inline-flex items-center rounded border border-border bg-canvas">
@@ -1392,6 +1578,11 @@ export function SquadBuilder({
               lang={lang}
               stage={match.stage}
               round={match.round}
+              hp={match.hp}
+              gold={match.gold}
+              encounterId={telemetry.encounterId}
+              units={state.units}
+              activeTraits={telemetry.activeTraits}
               onSetAugmentAt={handleSetAugmentAt}
               onRemoveAugmentAt={handleRemoveAugmentAt}
               onClaimGold={(g) => setMatch((m) => ({ ...m, gold: Math.min(200, m.gold + g) }))}
@@ -1445,34 +1636,50 @@ export function SquadBuilder({
 
               <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5">
                 {rightTab === 'slam' ? (
-                  telemetry.slamReport.slams.length === 0 ? (
-                    <p className="ui-text-xs text-ink-muted leading-snug">
-                      {lang === 'vi' ? telemetry.slamReport.holdAdviceVi : telemetry.slamReport.holdAdviceEn}
-                    </p>
-                  ) : (
-                    telemetry.slamReport.slams.slice(0, 3).map((s) => (
-                      <div key={`${s.item.id}-${s.recipeIds.join('-')}`} className="rounded border border-border bg-canvas p-2 ui-text-xs space-y-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <img src={s.item.icon} alt={s.item.name} decoding="async" className="w-6 h-6 rounded-sm object-cover shrink-0" />
-                            <span className="font-semibold text-ink truncate">{lang === 'vi' ? s.item.viName : s.item.name}</span>
+                  <>
+                    <div className={`rounded border px-2 py-1 ui-text-xs font-mono ${
+                      telemetry.spatulaVerdict.action === 'TAKE'
+                        ? 'border-amber-border bg-amber-soft/50 text-amber-accent'
+                        : 'border-border bg-canvas text-ink-muted'
+                    }`}>
+                      <span className="font-bold mr-1">
+                        {lang === 'vi'
+                          ? `Xẻng/Chảo: ${telemetry.spatulaVerdict.action === 'TAKE' ? 'LẤY' : 'BỎ QUA'}`
+                          : `Spat/Pan: ${telemetry.spatulaVerdict.action}`}
+                      </span>
+                      <span className="font-sans text-[11px] text-ink-secondary">
+                        {lang === 'vi' ? telemetry.spatulaVerdict.reasonVi : telemetry.spatulaVerdict.reasonEn}
+                      </span>
+                    </div>
+                    {telemetry.slamReport.slams.length === 0 ? (
+                      <p className="ui-text-xs text-ink-muted leading-snug">
+                        {lang === 'vi' ? telemetry.slamReport.holdAdviceVi : telemetry.slamReport.holdAdviceEn}
+                      </p>
+                    ) : (
+                      telemetry.slamReport.slams.slice(0, 3).map((s) => (
+                        <div key={`${s.item.id}-${s.recipeIds.join('-')}`} className="rounded border border-border bg-canvas p-2 ui-text-xs space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <img src={s.item.icon} alt={s.item.name} decoding="async" className="w-6 h-6 rounded-sm object-cover shrink-0" />
+                              <span className="font-semibold text-ink truncate">{lang === 'vi' ? s.item.viName : s.item.name}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleQuickEquipSlam(s.item.id, s.targetUnitId)}
+                              className="ui-btn font-mono px-2 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer shrink-0"
+                            >
+                              {lang === 'vi' ? 'Gắn' : 'Equip'}
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickEquipSlam(s.item.id, s.targetUnitId)}
-                            className="ui-btn font-mono px-2 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer shrink-0"
-                          >
-                            {lang === 'vi' ? 'Gắn' : 'Equip'}
-                          </button>
+                          {s.carouselTarget && (
+                            <div className="text-[11px] font-mono text-ink-muted truncate">
+                              {lang === 'vi' ? 'Đi chợ:' : 'Car:'} {s.carouselTarget.componentName} -&gt; {lang === 'vi' ? s.carouselTarget.resultItem.viName : s.carouselTarget.resultItem.name}
+                            </div>
+                          )}
                         </div>
-                        {s.carouselTarget && (
-                          <div className="text-[11px] font-mono text-ink-muted truncate">
-                            {lang === 'vi' ? 'Đi chợ:' : 'Car:'} {s.carouselTarget.componentName} -&gt; {lang === 'vi' ? s.carouselTarget.resultItem.viName : s.carouselTarget.resultItem.name}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )
+                      ))
+                    )}
+                  </>
                 ) : rightTab === 'scout' ? (
                   <div className="flex flex-wrap gap-1.5">
                     {ENEMY_THREAT_CHIPS.map((ch) => (
@@ -1562,6 +1769,15 @@ export function SquadBuilder({
           lang={lang}
           density={density}
           level={state.level}
+          teamCap={telemetry.effectiveTeamCap}
+          boardCount={state.units.length}
+          extraSlots={telemetry.autoExtraSlots + (state.manualExtraSlots ?? 0)}
+          onCycleExtraSlots={() => {
+            commit((prev) => {
+              const cur = prev.manualExtraSlots ?? 0;
+              return { ...prev, manualExtraSlots: cur >= 2 ? 0 : cur + 1 };
+            });
+          }}
           match={match}
           econ={telemetry.econ}
           vn2Snapshot={vn2Snapshot}
@@ -1580,6 +1796,7 @@ export function SquadBuilder({
           onActionBuyXp={handleBuyXp}
           onQuickPlus5g={() => setMatch((m) => ({ ...m, gold: Math.min(200, m.gold + 5) }))}
           onQuickAddUnit={handleQuickAddUnit}
+          onQuickAddToBench={handleQuickAddToBench}
           onClickItem={(item) => {
             if (item.tier === 'component') handleAddComponent(item.id);
             else { setArmedConsumable(null); setArmedItemId((prev) => (prev === item.id ? null : item.id)); }

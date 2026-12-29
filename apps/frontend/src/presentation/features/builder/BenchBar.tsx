@@ -39,6 +39,7 @@ interface BenchBarProps {
   onSellDrop: (data: { fromBoard?: string; fromBench?: number }) => void;
   onClickBenchSlot: (benchIdx: number) => void;
   onUnequipBenchItem?: (benchIdx: number, itemIdx: number) => void;
+  onHoverBenchSlot?: (benchIdx: number | null) => void;
   onMerge: (candidate: MergeCandidate) => void;
   onApplySellSuggestion: (suggestion: BenchSellSuggestion) => void;
 }
@@ -62,6 +63,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget,
   onDrop,
   onClick,
+  onHover,
   onUnequipItem,
 }: {
   idx: number;
@@ -75,6 +77,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget: boolean;
   onDrop: (idx: number, e: React.DragEvent) => void;
   onClick: (idx: number) => void;
+  onHover?: (idx: number | null) => void;
   onUnequipItem?: (benchIdx: number, itemIdx: number) => void;
 }) {
   const unit = slot ? index.unitsById.get(slot.unitId) : null;
@@ -88,6 +91,9 @@ const BenchSlot = memo(function BenchSlot({
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => onDrop(idx, e)}
       onClick={() => onClick(idx)}
+      onMouseEnter={() => onHover?.(slot ? idx : null)}
+      onMouseLeave={() => onHover?.(null)}
+      data-bench-slot={idx}
       title={
         unit && slot
           ? `${lang === 'vi' ? unit.viName : unit.displayName} ${slot.star}★ (${sellVal}g)${copyInfo?.isPair ? ' · Cặp' : ''}`
@@ -198,6 +204,7 @@ export function BenchBar({
   onSellDrop,
   onClickBenchSlot,
   onUnequipBenchItem,
+  onHoverBenchSlot,
   onMerge,
   onApplySellSuggestion,
 }: BenchBarProps) {
@@ -254,6 +261,7 @@ export function BenchBar({
             isConsumableTarget={Boolean(armedConsumable && slot && armedConsumable !== 'anvil')}
             onDrop={handleDropSlot}
             onClick={onClickBenchSlot}
+            onHover={onHoverBenchSlot}
             onUnequipItem={onUnequipBenchItem}
           />
         ))}

@@ -95,6 +95,20 @@ def _format_champion_block(node: dict[str, Any]) -> str:
         lines.append(f"  UNLOCK [{unlock.get('category')}, {lvl}]: {unlock.get('quest')} (Tip: {unlock.get('tip')})")
     for pch in node.get("patch_changes") or []:
         lines.append(f"  PATCH {pch['patch']} ({pch.get('date')}): " + "; ".join(pch.get("notes") or []))
+    trios = node.get("challenger_trios") or []
+    if trios:
+        t_str = "; ".join(
+            f"[{' + '.join(t.get('items') or [])}] (n={t.get('count')}, avg={t.get('avg_placement')}, top4={round((t.get('top4_rate') or 0)*100)}%)"
+            for t in trios[:2]
+        )
+        lines.append(f"  VN2+KR CHALLENGER ITEM TRIOS: {t_str}")
+    mcomps = node.get("meta_comps") or []
+    if mcomps:
+        c_str = "; ".join(
+            f"{'/'.join(c.get('traits') or [])} (n={c.get('sample_size')}, avg={c.get('avg_placement')}, top4={round((c.get('top4_rate') or 0)*100)}%, split={c.get('region_split')})"
+            for c in mcomps[:2]
+        )
+        lines.append(f"  VN2+KR META COMPS: {c_str}")
     return "\n".join(lines)
 
 
@@ -302,12 +316,20 @@ class QueryRouter:
                         f"PRISMATIC QUEST ({data.get('band')}): {data.get('requirement')} -> {data.get('reward')}"
                     )
 
-                for nbr in list(self.graph.neighbors(nid))[:4]:
+                for nbr in list(self.graph.neighbors(nid))[:6]:
                     ndata = self.graph.nodes[nbr]
-                    edata = next(iter((self.graph.get_edge_data(nid, nbr) or {}).values()), {})
+                    edge_dict = self.graph.get_edge_data(nid, nbr) or {}
+                    edata = next(iter(edge_dict.values()), {})
                     if ndata.get("type") == "prismatic_quest":
                         exact_blocks.append(
                             f"PRISMATIC QUEST ({ndata.get('band')}): {ndata.get('requirement')} -> {ndata.get('reward')}"
+                        )
+                    co_edge = next((e for e in edge_dict.values() if e.get("edge_type") == "CO_PLAYED_WITH"), None)
+                    if co_edge and data.get("type") == "champion":
+                        exact_blocks.append(
+                            f"  CO_PLAYED_WITH {data.get('display_name') or data.get('name')} -> "
+                            f"{ndata.get('display_name') or ndata.get('name')} "
+                            f"(co={round((co_edge.get('co_rate') or 0)*100)}%, avg={co_edge.get('avg_placement')}, n={co_edge.get('n')})"
                         )
                     neighbors.append({
                         "node": ndata.get("display_name") or ndata.get("name", nbr),
@@ -331,6 +353,21 @@ class QueryRouter:
                 for nid, data in self.graph.nodes(data=True):
                     if data.get("type") == "champion" and data.get("cost") == 7 and nid not in seen_ids:
                         exact_blocks.append(_format_champion_block(data))
+
+            if any(k in q_low for k in ("meta", "comp", "tier", "vn2", "kr", "challenger", "thách đấu", "đội hình")):
+                meta_info = self.graph.graph.get("challenger_meta") or {}
+                meta_comps = self.graph.graph.get("meta_comps") or []
+                if meta_comps:
+                    exact_blocks.append(
+                        f"VN2+KR CHALLENGER SNAPSHOT (matches={meta_info.get('matches_parsed')}, "
+                        f"boards={meta_info.get('boards_parsed')}, split={meta_info.get('region_counts')}):"
+                    )
+                    for mc in meta_comps[:5]:
+                        exact_blocks.append(
+                            f"  - {'/'.join(mc.get('traits') or [])} ({mc.get('primary_carry')}): "
+                            f"n={mc.get('sample_size')}, avg={mc.get('avg_placement')}, "
+                            f"top4={round((mc.get('top4_rate') or 0)*100)}%, regions={mc.get('region_split')}"
+                        )
 
             if not exact_blocks and not neighbors:
                 return None

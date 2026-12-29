@@ -171,6 +171,24 @@ export const TFT_ENCYCLOPEDIA: EncyclopediaChapter[] = [
     ],
     keywords: ['set 19', 'mua 19', 'prismatic tour', 'unlock', 'mo khoa', '19.2b', 'akali', 'baron', 'sona', 'smeech', 'rakan'],
   },
+  {
+    id: 'vn2_kr_challenger_meta',
+    titleEn: 'VN2 + KR Challenger Meta Snapshot (2,240 Boards)',
+    titleVi: 'Meta Thách Đấu VN2 + KR (2.240 Bàn Thực Chiến)',
+    summaryEn: 'Anonymized Dec 18-29 2026 Patch 19.2b data: 140 VN2 + 140 KR Challenger matches.',
+    summaryVi: 'Dữ liệu thực chiến ẩn danh 18-29/12/2026 (Patch 19.2b): 140 trận VN2 + 140 trận KR.',
+    bulletsEn: [
+      'Top performers: Renegade/K/DA/TD Graves & Evelynn (n=18, avg 2.61, 83.3% Top4, 27.8% Win), Classical/K/DA Jax (n=18, avg 3.33, 83.3% Top4), Jazz/Swiftstriker/Pentakill Kayle (n=20, avg 3.45, 95% Top4), Rock/Arcanist Alistar & Pyke (n=18, avg 3.61, 22.2% Win).',
+      'Key BIS discoveries: Jax runs BT+Shojin+Titan (n=127, avg 3.85), Alistar runs triple Protector Vow (n=22, avg 3.27), Evelynn runs JG+Nashor+Rabadon (avg 2.38, 88% Top4), and Kraken Fury outperforms Last Whisper on both Jinx (4.46 vs 5.11) and Aphelios (4.35 vs 4.79).',
+      'VN2 vs KR divergence: VN2 favors Ionic Spark Jinx, K/DA Jax, Graves/Evelynn TD and Jazz Smeech; KR favors capped Gwen Ionic Spark (15 vs 4, avg 3.63), Beach Pop Pyke (11 vs 6), and Amumu Illbeats (avg 3.57).',
+    ],
+    bulletsVi: [
+      'Đội hình mạnh nhất: Renegade/K/DA/TD Graves & Evelynn (n=18, Avg 2.61, 83.3% Top4, 27.8% Win), Classical/K/DA Jax (n=18, Avg 3.33, 83.3% Top4), Jazz/Swiftstriker/Pentakill Kayle (n=20, Avg 3.45, 95% Top4), Rock/Arcanist Alistar & Pyke (n=18, Avg 3.61, 22.2% Win).',
+      'Phát hiện BIS: Jax dùng BT+Shojin+Titan (n=127, Avg 3.85), Alistar dồn 3 Lời Thề Hộ Vệ (n=22, Avg 3.27), Evelynn dùng JG+Nashor+Mũ Phù Thủy (Avg 2.38, 88% Top4), Thịnh Nộ Kraken vượt trội Cung Xanh trên cả Jinx (4.46 vs 5.11) và Aphelios (4.35 vs 4.79).',
+      'Khác biệt VN2 vs KR: VN2 chuộng Jinx Ionic Spark, Jax K/DA, Graves/Evelynn và Smeech Jazz; KR chuộng Gwen Ionic Spark cap Cấp 9 (15 vs 4, Avg 3.63), Pyke Beach Pop (11 vs 6) và Amumu Illbeats (Avg 3.57).',
+    ],
+    keywords: ['meta', 'vn2', 'kr', 'challenger', 'thach dau', 'graves', 'evelynn', 'alistar', 'kraken', 'bis', 'top4', '19.2b'],
+  },
 ];
 
 export function searchEncyclopedia(query: string, _lang: UiLang): EncyclopediaChapter[] {

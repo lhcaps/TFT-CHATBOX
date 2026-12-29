@@ -34,6 +34,7 @@ import {
 import { smartSearch } from '../rules/smartSearch';
 import { TFT_ENCYCLOPEDIA, getContextualRuleForSpot, searchEncyclopedia } from '../rules/tftEncyclopedia';
 import {
+  applyNonPvpRound,
   applyRoundOutcome,
   calcInterest,
   calcLossDamage,
@@ -44,6 +45,10 @@ import {
   createInitialMatchState,
   evaluateEconVerdict,
 } from '../rules/econEngine';
+import { ENCOUNTERS, getEncounterMeta } from '../rules/encounterEngine';
+import { getTopAugmentRecommendations, rankThreeAugmentChoices } from '../rules/augmentAdvisor';
+import { evaluateSpatulaDecision } from '../rules/itemSlamEngine';
+import { calcAutoExtraTeamSlots, findChallengerFlexPartners } from '../rules/boardRules';
 import {
   ENEMY_THREAT_CHIPS,
   POSITIONING_PRESETS,
@@ -144,6 +149,9 @@ test('econEngine interest, Set 10+ streak, and augment overrides', () => {
   assert.equal(calcInterest(75, 7), 7);
   assert.equal(calcInterest(50, 0), 0);
   assert.equal(calcNextRoundIncome(50, 5, 5, true), 5 + 5 + 2 + 1);
+  // Exact modern TFT rule: win +1g hits BEFORE interest! (19g -> 20g -> +2g interest!)
+  assert.equal(calcNextRoundIncome(19, 0, 5, true), 5 + 2 + 0 + 1);
+  assert.equal(calcNextRoundIncome(19, 0, 5, false), 5 + 1 + 0 + 0);
 });
 
 test('econEngine loss damage, lives left, XP curve, and round progression', () => {
@@ -166,6 +174,29 @@ test('econEngine loss damage, lives left, XP curve, and round progression', () =
   assert.equal(r2.nextState.round, 3);
   assert.equal(r2.nextState.streak, 1);
   assert.equal(r2.nextState.gold, 23);
+
+  // Non-PvP rounds (X-4 Carousel & X-7 Scuttle Puddle) MUST preserve PvP streak!
+  const beforeCar = { ...r2.nextState, stage: 2, round: 4, gold: 30, streak: -3 };
+  const afterCar = applyNonPvpRound(beforeCar, 'carousel', 5, 4, 'scuttle_puddle', 'carousel');
+  assert.equal(afterCar.nextState.round, 5);
+  assert.equal(afterCar.nextState.streak, -3);
+  assert.equal(afterCar.goldGained, 0);
+
+  const beforeCrab = { ...afterCar.nextState, stage: 2, round: 7, gold: 40, streak: 4 };
+  const afterCrab = applyNonPvpRound(beforeCrab, 'pve', 5, 4, 'scuttle_puddle', 'crab');
+  assert.equal(afterCrab.nextState.stage, 3);
+  assert.equal(afterCrab.nextState.round, 1);
+  assert.equal(afterCrab.nextState.streak, 4);
+  assert.equal(afterCrab.goldGained, 5 + 4 + 1 + 8); // base + int + streak + crab bonus
+
+  const lowHpRich = { ...r2.nextState, hp: 28, gold: 35, stage: 4, round: 2 };
+  const richVerdict = evaluateEconVerdict(lowHpRich, 8, 5, 8, false, false, false, 'vi');
+  assert.equal(richVerdict.verdict, 'ALL_IN');
+  assert.ok(richVerdict.reasonVi.includes('20g+'));
+
+  const s2Loss = { ...r2.nextState, hp: 82, gold: 18, stage: 2, round: 3, streak: -2 };
+  const lsVerdict = evaluateEconVerdict(s2Loss, 4, 5, 4, false, false, false, 'vi');
+  assert.ok(lsVerdict.reasonVi.includes('chuỗi thua 5'));
 
   const lowHp = { ...r2.nextState, hp: 12, stage: 5, round: 1 };
   const verdict = evaluateEconVerdict(lowHp, 8, 5, 8, false, false, false, 'vi');
@@ -431,11 +462,93 @@ test('consumablesEngine Remover, Reforger, Duplicator/Lesser guard, and Anvil po
   assert.equal(getAnvilPool('artifact', index).length, 31);
 });
 
-test('tftEncyclopedia has 8 chapters, 30g rule search, and <30 HP survival trigger', () => {
-  assert.equal(TFT_ENCYCLOPEDIA.length, 8);
+test('tftEncyclopedia has 9 chapters, 30g rule search, and <30 HP survival trigger', () => {
+  assert.equal(TFT_ENCYCLOPEDIA.length, 9);
   assert.equal(searchEncyclopedia('luật 30 vàng', 'vi')[0]?.id, 'leveling_intervals');
   const bal = analyzeAugmentBalance([], augClassMap, true, 'vi');
   assert.ok(getContextualRuleForSpot(22, 40, 5, bal, 'vi')?.includes('<30 HP'));
+});
+
+test('Story 32: encounters, 3-augment advisor on Scuttle Puddle, extra team slots, spatula & flex partners', () => {
+  assert.equal(ENCOUNTERS.length, 6);
+  assert.equal(getEncounterMeta('scuttle_puddle').pveBonusGold, 8);
+
+  const cursedExtra = calcAutoExtraTeamSlots([], [], ['cursed_crown'], index);
+  assert.equal(cursedExtra, 2);
+
+  const board: HexUnit[] = [
+    { unitId: 'annie', row: 0, col: 2, star: 2, itemIds: [] },
+    { unitId: 'lillia', row: 0, col: 3, star: 2, itemIds: [] },
+    { unitId: 'neeko', row: 3, col: 0, star: 1, itemIds: [] },
+  ];
+  const activeTraits = computeActiveTraits(board, index);
+
+  // Scuttle Puddle should rank a Combat/Cap augment above pure Econ
+  const pureEcon = Array.from(augClassMap.values()).find((a) => a.tags.includes('econ') && !a.tags.includes('combat'))?.id;
+  const pureCombat = Array.from(augClassMap.values()).find((a) => a.tags.includes('combat') && !a.tags.includes('econ'))?.id;
+  if (pureEcon && pureCombat) {
+    const ranked = rankThreeAugmentChoices([pureEcon, pureCombat], {
+      stage: 3,
+      hp: 70,
+      gold: 50,
+      encounterId: 'scuttle_puddle',
+      units: board,
+      activeTraits,
+      pickedAugmentIds: [],
+      augClassMap,
+      index,
+    });
+    assert.equal(ranked[0].augment.id, pureCombat, 'Expected Combat augment #1 on Scuttle Puddle');
+    assert.equal(ranked[0].rank, 1);
+  }
+
+  const top6 = getTopAugmentRecommendations(fullData.augments, [], {
+    stage: 2,
+    hp: 90,
+    gold: 10,
+    encounterId: 'scuttle_puddle',
+    units: board,
+    activeTraits,
+    pickedAugmentIds: [],
+    augClassMap,
+    index,
+  }, 6);
+  assert.equal(top6.length, 6);
+
+  const spatTake = evaluateSpatulaDecision({
+    heldComponents: ['spatula'],
+    activeTraits,
+    encounterId: 'standard',
+    stage: 2,
+    hp: 80,
+    index,
+  });
+  assert.equal(spatTake.action, 'TAKE');
+
+  const fakeMeta = {
+    meta: {
+      mode: 'test',
+      regions: ['vn2', 'kr'],
+      region_counts: { vn2: 1, kr: 1 },
+      tier: 'CHALLENGER',
+      matches_parsed: 2,
+      boards_parsed: 16,
+      date_from: '2026-12-20',
+      date_to: '2026-12-29',
+      patch_window: '19.2b',
+      generated_at: '2026-12-30T00:00:00Z',
+      min_sample: 1,
+    },
+    comp_stats: [],
+    unit_item_stats: {},
+    unit_item_trios: {},
+    unit_cooccurrence: {
+      annie: [{ unit_id: 'malzahar', co_rate: 0.45, count: 9, avg_placement: 3.6, is_cross_trait: true }],
+    },
+  };
+  const flex = findChallengerFlexPartners(board, fakeMeta, index, 'vi', 2);
+  assert.equal(flex.length, 1);
+  assert.equal(flex[0].unit.id, 'malzahar');
 });
 
 console.log(`\nALL ${passed} DOMAIN & ARCHITECTURE BOUNDARY TESTS PASSED.`);

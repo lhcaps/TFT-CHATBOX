@@ -16,7 +16,7 @@ import {
   type PositioningPresetId,
 } from '../../../domain/rules/positioningEngine';
 import { getRecommendedItemsForUnit, type PlaybookUnitSlot } from '../../../domain/rules/set19Playbooks';
-import type { Vn2ChallengerSnapshot } from '../../../infrastructure/loaders/vn2SnapshotLoader';
+import type { ChallengerMetaSnapshot } from '../../../infrastructure/loaders/metaSnapshotLoader';
 
 export interface ItemMovePayload {
   fromKind: 'board' | 'bench';
@@ -33,7 +33,7 @@ interface HexBoardProps {
   warnings: PositioningWarning[];
   augments: string[];
   augClassMap: Map<string, ClassifiedAugment>;
-  vn2Snapshot: Vn2ChallengerSnapshot | null;
+  vn2Snapshot: ChallengerMetaSnapshot | null;
   unlockByUnitId: Map<string, UnlockProgressInfo>;
   catalystsByUnitId: Map<string, CatalystStatusInfo>;
   index: BuilderIndex;
@@ -44,6 +44,7 @@ interface HexBoardProps {
   onDropUnit: (unitId: string, row: number, col: number) => void;
   onQuickAddUnit?: (unitId: string) => void;
   onToggleUnlocked?: (unitId: string) => void;
+  onHoverHex?: (coord: { row: number; col: number } | null) => void;
   onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onMoveBenchToHex?: (benchIdx: number, row: number, col: number) => void;
   onMoveEquippedItem: (payload: ItemMovePayload, toRow: number, toCol: number) => void;
@@ -95,6 +96,7 @@ interface HexCellProps {
   onClickHex: (e: React.MouseEvent, row: number, col: number) => void;
   onCycleStar: (row: number, col: number) => void;
   onUnequipItem: (row: number, col: number, itemIdx: number) => void;
+  onHoverHex?: (coord: { row: number; col: number } | null) => void;
   onRemove: (row: number, col: number) => void;
 }
 
@@ -116,6 +118,7 @@ const HexCell = memo(function HexCell({
   onClickHex,
   onCycleStar,
   onUnequipItem,
+  onHoverHex,
   onRemove,
 }: HexCellProps) {
   const unit = placed ? index.unitsById.get(placed.unitId) : null;
@@ -139,6 +142,8 @@ const HexCell = memo(function HexCell({
       onDragOver={onDragOverHex}
       onDrop={(e) => onDropOnHex(e, row, col)}
       onClick={(e) => onClickHex(e, row, col)}
+      onMouseEnter={() => onHoverHex?.(unit ? { row, col } : null)}
+      onMouseLeave={() => onHoverHex?.(null)}
       onContextMenu={(e) => {
         if (unit) {
           e.preventDefault();
@@ -328,6 +333,7 @@ export function HexBoard({
   onDropUnit,
   onQuickAddUnit,
   onToggleUnlocked,
+  onHoverHex,
   onMoveHex,
   onMoveBenchToHex,
   onMoveEquippedItem,
@@ -522,6 +528,7 @@ export function HexBoard({
                     onClickHex={handleClickHex}
                     onCycleStar={handleCycleStar}
                     onUnequipItem={onUnequipItem}
+                    onHoverHex={onHoverHex}
                     onRemove={(r, c) => {
                       if (selectedCoord && selectedCoord.row === r && selectedCoord.col === c) {
                         setSelectedCoord(null);
@@ -765,28 +772,60 @@ export function HexBoard({
               );
             })()}
 
-            {/* Real VN2 Challenger Top Items (when snapshot available) */}
+            {/* Real VN2+KR Challenger Top Items & Item Trios */}
             {vn2UnitStats && vn2UnitStats.top_items.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-ok shrink-0">
-                  VN2 · n={vn2UnitStats.sample_size}
-                </span>
-                {vn2UnitStats.top_items.slice(0, 3).map((ti) => {
-                  const it = index.itemsById.get(ti.item_id);
-                  if (!it) return null;
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono text-ok shrink-0">
+                    VN2+KR · n={vn2UnitStats.sample_size}
+                  </span>
+                  {vn2UnitStats.top_items.slice(0, 3).map((ti) => {
+                    const it = index.itemsById.get(ti.item_id);
+                    if (!it) return null;
+                    return (
+                      <button
+                        key={ti.item_id}
+                        type="button"
+                        disabled={selectedPlaced.itemIds.length >= 3}
+                        onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, ti.item_id)}
+                        className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-ok/35 bg-ok-soft/30 hover:border-ok disabled:opacity-40 cursor-pointer"
+                      >
+                        <img src={it.icon} alt={it.name} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
+                        <span className="text-ink">{Math.round(ti.pick_rate * 100)}%</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const trios = vn2Snapshot?.unit_item_trios?.[selectedUnit.id] ?? [];
+                  if (trios.length === 0) return null;
                   return (
-                    <button
-                      key={ti.item_id}
-                      type="button"
-                      disabled={selectedPlaced.itemIds.length >= 3}
-                      onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, ti.item_id)}
-                      className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-ok/35 bg-ok-soft/30 hover:border-ok disabled:opacity-40 cursor-pointer"
-                    >
-                      <img src={it.icon} alt={it.name} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
-                      <span className="text-ink">{Math.round(ti.pick_rate * 100)}%</span>
-                    </button>
+                    <div className="space-y-1 pt-0.5" data-challenger-trios="true">
+                      {trios.slice(0, 2).map((trio, tIdx) => (
+                        <button
+                          key={tIdx}
+                          type="button"
+                          onClick={() => {
+                            trio.items.forEach((iid) => onEquipItem(selectedCoord.row, selectedCoord.col, iid));
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded border border-ok/30 bg-canvas hover:border-ok cursor-pointer"
+                        >
+                          <div className="flex items-center gap-1">
+                            {trio.items.map((iid, k) => {
+                              const it = index.itemsById.get(iid);
+                              return it ? (
+                                <img key={`${iid}-${k}`} src={it.icon} alt={it.name} title={lang === 'vi' ? it.viName : it.name} decoding="async" className="w-5 h-5 rounded-sm border border-border object-cover" />
+                              ) : null;
+                            })}
+                          </div>
+                          <span className="font-mono text-[10.5px] text-ok tabular-nums whitespace-nowrap">
+                            n={trio.count} · #{trio.avg_placement} · T4 {Math.round(trio.top4_rate * 100)}%
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   );
-                })}
+                })()}
               </div>
             )}
 

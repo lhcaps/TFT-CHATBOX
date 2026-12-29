@@ -6,6 +6,7 @@ import type {
   Set19ItemFull,
   Set19TraitFull,
 } from './tft';
+import type { EncounterId } from './encounter';
 
 export type StageKey = 'stage2' | 'stage3' | 'stage4' | 'stage5';
 export type BuilderDensity = 'basic' | 'pro';
@@ -33,6 +34,8 @@ export interface BuilderSnapshot {
   completedItemBag?: string[];
   augments: string[];
   unlockedUnitIds?: string[];
+  encounterId?: EncounterId;
+  manualExtraSlots?: number;
 }
 
 export interface BuilderIndex {

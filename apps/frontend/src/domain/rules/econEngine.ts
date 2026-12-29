@@ -1,52 +1,14 @@
-// Audited modern TFT Economy, Streak (Set 10+), Player Damage, Lives Left & XP Curve engine.
+// Audited modern TFT Economy, Streak (Set 10+), Win +1g Before Interest, Non-PvP Rounds,
+// Player Damage, Lives Left & XP Curve engine (zero React/DOM imports).
 
+import type { EncounterId } from '../entities/encounter';
 import type { UiLang } from '../entities/tft';
-import type { BenchUnit } from './benchEngine';
-import type { HexUnit } from './boardRules';
+import type { BenchUnit, HexUnit } from '../entities/builder';
+import type { EconReport, EconVerdictCode, MatchState, RoundEntry } from '../entities/match';
 import type { ClassifiedAugment } from './augmentClassifier';
+import { getEncounterMeta } from './encounterEngine';
 
-export interface RoundEntry {
-  stage: number;
-  round: number;
-  hp: number;
-  gold: number;
-  level: number;
-  xp: number;
-  streak: number;
-  result: 'win' | 'loss' | 'init';
-  deltaHp: number;
-  boardSummary: string;
-  snapshotUnits?: HexUnit[];
-  snapshotBench?: Array<BenchUnit | null>;
-}
-
-export interface MatchState {
-  stage: number; // 2..7
-  round: number; // 1..7
-  hp: number;    // 0..150
-  gold: number;  // 0..200
-  xp: number;
-  streak: number; // -10..+10 (negative = loss streak, positive = win streak)
-  history: RoundEntry[];
-}
-
-export type EconVerdictCode = 'SAVE' | 'LEVEL' | 'SLOW_ROLL' | 'ROLL_DOWN' | 'ALL_IN';
-
-export interface EconReport {
-  maxInterest: number;
-  interest: number;
-  streakGold: number;
-  nextIncome: number;
-  xpToNext: number;
-  xpGoldToNext: number;
-  xpGoldToTarget: number;
-  rollGoldAfterLevel: number;
-  avgLossDmg: number;
-  livesLeft: number;
-  verdict: EconVerdictCode;
-  reasonVi: string;
-  reasonEn: string;
-}
+export type { EconReport, EconVerdictCode, MatchState, RoundEntry };
 
 export const STAGE_BASE_DAMAGE: Record<number, number> = {
   2: 0,
@@ -78,7 +40,7 @@ export const LOSS_PRESETS = {
   heavy: 6,  // 5+ surviving enemies
 } as const;
 
-export function createInitialMatchState(): MatchState {
+export function createInitialMatchState(encounterId: EncounterId = 'standard'): MatchState {
   return {
     stage: 2,
     round: 1,
@@ -86,6 +48,7 @@ export function createInitialMatchState(): MatchState {
     gold: 10,
     xp: 0,
     streak: 0,
+    encounterId,
     history: [],
   };
 }
@@ -120,21 +83,25 @@ export function calcStreakGold(streak: number): number {
   return 0;
 }
 
+// Exact modern TFT rule: winning combat grants +1g IMMEDIATELY BEFORE interest lock!
 export function calcNextRoundIncome(
   gold: number,
   streak: number,
   maxInterest: number,
   won = false,
 ): number {
-  return 5 + calcInterest(gold, maxInterest) + calcStreakGold(streak) + (won ? 1 : 0);
+  const winGold = won ? 1 : 0;
+  const interestBase = gold + winGold;
+  return 5 + calcInterest(interestBase, maxInterest) + calcStreakGold(streak) + winGold;
 }
 
 export function calcLossDamage(stage: number, survivingUnits: number): number {
   const base = STAGE_BASE_DAMAGE[Math.min(7, Math.max(2, stage))] ?? 17;
   const clamped = Math.max(0, Math.floor(survivingUnits));
-  const unitDmg = clamped < UNIT_DAMAGE_TABLE.length
-    ? UNIT_DAMAGE_TABLE[clamped]
-    : UNIT_DAMAGE_TABLE[UNIT_DAMAGE_TABLE.length - 1] + (clamped - (UNIT_DAMAGE_TABLE.length - 1));
+  const unitDmg =
+    clamped < UNIT_DAMAGE_TABLE.length
+      ? UNIT_DAMAGE_TABLE[clamped]
+      : UNIT_DAMAGE_TABLE[UNIT_DAMAGE_TABLE.length - 1] + (clamped - (UNIT_DAMAGE_TABLE.length - 1));
   return base + unitDmg;
 }
 
@@ -154,6 +121,16 @@ export function advanceRound(stage: number, round: number): { stage: number; rou
   return { stage, round: round + 1 };
 }
 
+function addXpWithAutoLevel(level: number, xp: number, gain: number): { nextLevel: number; nextXp: number } {
+  let nextLevel = level;
+  let nextXp = xp + gain;
+  while (nextLevel < 10 && XP_TO_NEXT[nextLevel] && nextXp >= XP_TO_NEXT[nextLevel]) {
+    nextXp -= XP_TO_NEXT[nextLevel];
+    nextLevel++;
+  }
+  return { nextLevel, nextXp };
+}
+
 export function applyRoundOutcome(
   state: MatchState,
   outcome: 'win' | 'loss',
@@ -165,23 +142,22 @@ export function applyRoundOutcome(
   snapshotBench?: Array<BenchUnit | null>,
 ): { nextState: MatchState; nextLevel: number } {
   const prevStreak = state.streak;
-  const nextStreak = outcome === 'win'
-    ? (prevStreak > 0 ? prevStreak + 1 : 1)
-    : (prevStreak < 0 ? prevStreak - 1 : -1);
+  const nextStreak =
+    outcome === 'win'
+      ? prevStreak > 0
+        ? prevStreak + 1
+        : 1
+      : prevStreak < 0
+        ? prevStreak - 1
+        : -1;
 
   const deltaHp = outcome === 'loss' ? -Math.max(0, lossDamage) : 0;
   const nextHp = Math.max(0, Math.min(150, state.hp + deltaHp));
+  // Modern TFT: +1g win bonus hits BEFORE interest snapshot
   const income = calcNextRoundIncome(state.gold, nextStreak, maxInterest, outcome === 'win');
   const nextGold = Math.min(200, state.gold + income);
 
-  // Passive +2 XP per player combat round
-  let nextLevel = level;
-  let nextXp = state.xp + 2;
-  while (nextLevel < 10 && XP_TO_NEXT[nextLevel] && nextXp >= XP_TO_NEXT[nextLevel]) {
-    nextXp -= XP_TO_NEXT[nextLevel];
-    nextLevel++;
-  }
-
+  const { nextLevel, nextXp } = addXpWithAutoLevel(level, state.xp, 2);
   const adv = advanceRound(state.stage, state.round);
   const entry: RoundEntry = {
     stage: state.stage,
@@ -200,6 +176,7 @@ export function applyRoundOutcome(
 
   return {
     nextState: {
+      ...state,
       stage: adv.stage,
       round: adv.round,
       hp: nextHp,
@@ -209,6 +186,62 @@ export function applyRoundOutcome(
       history: [...state.history.slice(-29), entry],
     },
     nextLevel,
+  };
+}
+
+// Non-PvP rounds (X-4 Carousel & X-7 PvE / Crab) ALWAYS preserve PvP streak & grant no PvP +1g win.
+export function applyNonPvpRound(
+  state: MatchState,
+  phase: 'carousel' | 'pve',
+  maxInterest: number,
+  level: number,
+  encounterId: EncounterId | undefined,
+  boardSummary: string,
+  snapshotUnits?: HexUnit[],
+  snapshotBench?: Array<BenchUnit | null>,
+): { nextState: MatchState; nextLevel: number; goldGained: number } {
+  const adv = advanceRound(state.stage, state.round);
+  const enc = getEncounterMeta(encounterId ?? state.encounterId);
+  let goldGained = 0;
+  let nextLevel = level;
+  let nextXp = state.xp;
+
+  if (phase === 'pve') {
+    const interest = calcInterest(state.gold, maxInterest);
+    const streakGold = calcStreakGold(state.streak);
+    goldGained = 5 + interest + streakGold + enc.pveBonusGold;
+    const xpRes = addXpWithAutoLevel(level, state.xp, 2);
+    nextLevel = xpRes.nextLevel;
+    nextXp = xpRes.nextXp;
+  }
+
+  const entry: RoundEntry = {
+    stage: state.stage,
+    round: state.round,
+    hp: state.hp,
+    gold: state.gold,
+    level,
+    xp: state.xp,
+    streak: state.streak,
+    result: phase,
+    deltaHp: 0,
+    boardSummary,
+    snapshotUnits,
+    snapshotBench,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      stage: adv.stage,
+      round: adv.round,
+      gold: Math.min(200, state.gold + goldGained),
+      xp: nextXp,
+      streak: state.streak, // explicitly preserved!
+      history: [...state.history.slice(-29), entry],
+    },
+    nextLevel,
+    goldGained,
   };
 }
 
@@ -231,19 +264,32 @@ export function evaluateEconVerdict(
   const rollGoldAfterLevel = match.gold - xpGoldToTarget;
 
   const lossEntries = match.history.filter((h) => h.result === 'loss' && h.deltaHp < 0);
-  const avgLossDmg = lossEntries.length > 0
-    ? Math.max(1, lossEntries.reduce((s, h) => s + Math.abs(h.deltaHp), 0) / lossEntries.length)
-    : calcLossDamage(match.stage, 3);
+  const avgLossDmg =
+    lossEntries.length > 0
+      ? Math.max(1, lossEntries.reduce((s, h) => s + Math.abs(h.deltaHp), 0) / lossEntries.length)
+      : calcLossDamage(match.stage, 3);
   const livesLeft = match.hp <= 0 ? 0 : Math.ceil(match.hp / avgLossDmg);
 
   let verdict: EconVerdictCode = 'SAVE';
   let reasonVi = `Giữ lợi tức +${interest}g hướng mốc 50g.`;
   let reasonEn = `Hold +${interest}g interest toward 50g.`;
 
-  if (match.hp <= 22 || livesLeft <= 2) {
+  if (match.stage >= 4 && match.gold >= 20 && match.hp <= 30) {
+    verdict = 'ALL_IN';
+    reasonVi = `Còn ${match.hp} HP và ${match.gold}g: ALL-IN ngay, tuyệt đối đừng chết với 20g+ chưa tiêu!`;
+    reasonEn = `${match.hp} HP with ${match.gold}g unspent: ALL-IN now before dying rich!`;
+  } else if (match.hp <= 22 || livesLeft <= 2) {
     verdict = 'ALL_IN';
     reasonVi = `Còn ~${livesLeft} mạng (${match.hp} HP): roll sạch ổn định bàn ngay.`;
     reasonEn = `~${livesLeft} lives left (${match.hp} HP): all-in now to stabilize.`;
+  } else if (match.streak <= -2 && match.stage === 2) {
+    verdict = 'SAVE';
+    reasonVi = 'Giữ chuỗi thua 5 tới 2-6: cấm roll/lên cấp, chỉ xếp bài hạ 1-2 quân đỡ mất máu.';
+    reasonEn = 'Hold 5-losestreak through 2-6: do not roll/level; kill 1-2 units to save HP.';
+  } else if (match.streak >= 3 && match.stage <= 3) {
+    verdict = level < targetLevel && rollGoldAfterLevel >= 12 ? 'LEVEL' : 'SAVE';
+    reasonVi = `Đang chuỗi thắng W${match.streak} (+${streakGold}g): ưu tiên ghép đồ/đẩy cấp bảo vệ chuỗi.`;
+    reasonEn = `W${match.streak} streak (+${streakGold}g): slam tempo or level to protect momentum.`;
   } else if (match.stage >= 4 && !hasTwoStarCarry && match.gold >= 30) {
     verdict = 'ROLL_DOWN';
     reasonVi = `Vòng ${match.stage}-${match.round} chủ lực còn 1★: roll tìm nâng cấp trước khi mất thêm máu.`;

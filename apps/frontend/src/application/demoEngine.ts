@@ -723,7 +723,12 @@ function buildDemoReply(
     norm.includes('top 4') ||
     norm.includes('rolldown') ||
     norm.includes('fundamental') ||
-    norm.includes('encyclopedia');
+    norm.includes('encyclopedia') ||
+    norm.includes('thach dau') ||
+    norm.includes('challenger') ||
+    hasWholeTerm(norm, 'vn2') ||
+    norm.includes('vn2 kr') ||
+    norm.includes('kr vn2');
   if (isEncyclopediaQuery) {
     const chapters = searchEncyclopedia(message, lang);
     if (chapters.length > 0) {

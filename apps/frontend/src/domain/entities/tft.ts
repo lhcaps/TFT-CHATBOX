@@ -196,33 +196,63 @@ export interface Set19LookupMaps {
   augmentById: Map<string, Set19AugmentFull>;
 }
 
-export interface Vn2UnitItemEntry {
+export interface UnitItemEntry {
   item_id: string;
   count: number;
   pick_rate: number;
+  avg_placement?: number;
 }
 
-export interface Vn2CompStat {
+export interface UnitItemTrio {
+  items: [string, string, string];
+  count: number;
+  avg_placement: number;
+  top4_rate: number;
+}
+
+export interface UnitCooccurrencePartner {
+  unit_id: string;
+  co_rate: number;
+  count: number;
+  avg_placement: number;
+  is_cross_trait: boolean;
+}
+
+export interface MetaCompStat {
   comp_key: string;
   traits: string[];
-  carry_id: string;
-  patch: string;
-  region: string;
+  primary_carry: string;
+  core_units: string[];
   sample_size: number;
   avg_placement: number;
   top4_rate: number;
   win_rate: number;
-  top_items_json: Array<{ item_id: string; count: number }>;
+  avg_level: number;
+  top_items: string[];
+  region_split: Record<string, number>;
 }
 
-export interface Vn2ChallengerSnapshot {
-  mode: string;
-  region: string;
-  patch: string;
-  generated_at: string;
-  matches_parsed: number;
-  boards_parsed: number;
-  min_sample: number;
-  comp_stats: Vn2CompStat[];
-  unit_item_stats: Record<string, { sample_size: number; top_items: Vn2UnitItemEntry[] }>;
+export interface ChallengerMetaSnapshot {
+  meta: {
+    mode: string;
+    regions: string[];
+    region_counts: Record<string, number>;
+    tier: string;
+    matches_parsed: number;
+    boards_parsed: number;
+    date_from: string;
+    date_to: string;
+    patch_window: string;
+    generated_at: string;
+    min_sample: number;
+  };
+  comp_stats: MetaCompStat[];
+  unit_item_stats: Record<string, { sample_size: number; top_items: UnitItemEntry[] }>;
+  unit_item_trios: Record<string, UnitItemTrio[]>;
+  unit_cooccurrence: Record<string, UnitCooccurrencePartner[]>;
 }
+
+// Legacy aliases kept for minimal churn during migration
+export type Vn2UnitItemEntry = UnitItemEntry;
+export type Vn2CompStat = MetaCompStat;
+export type Vn2ChallengerSnapshot = ChallengerMetaSnapshot;

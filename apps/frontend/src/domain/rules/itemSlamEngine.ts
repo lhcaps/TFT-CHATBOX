@@ -1,14 +1,16 @@
 // Optimal Item Slam + Leftover Component -> Carousel Priority Engine.
 
-import type { UiLang } from '../entities/tft';
-import type { Set19ItemFull } from '../entities/tft';
+import type { ChallengerMetaSnapshot, Set19ItemFull, UiLang } from '../entities/tft';
+import type { EncounterId } from '../entities/encounter';
 import {
   makePairKey,
+  type ActiveTraitStatus,
   type BoardUtilityReport,
   type BuilderIndex,
   type HexUnit,
   type StageKey,
 } from './boardRules';
+import { getEncounterMeta } from './encounterEngine';
 import { getRecommendedItemsForUnit, type Set19Playbook } from './set19Playbooks';
 
 export interface SlamRecommendation {
@@ -125,6 +127,7 @@ export function recommendSlams(
   stage: StageKey,
   index: BuilderIndex,
   lang: UiLang,
+  metaSnapshot?: ChallengerMetaSnapshot | null,
 ): SlamReport {
   const hasEmblemPiece = heldComponentIds.includes('spatula') || heldComponentIds.includes('frying_pan');
   const craftableComps = heldComponentIds.filter((id) => id !== 'spatula' && id !== 'frying_pan');
@@ -205,6 +208,16 @@ export function recommendSlams(
       if (ib >= 0) leftover.splice(ib, 1);
 
       const holder = findBestHolder(item, units, index, lang);
+      // Real Challenger item frequency tie-breaker
+      if (metaSnapshot && holder.unitId) {
+        const uStats = metaSnapshot.unit_item_stats[holder.unitId];
+        const hit = uStats?.top_items.find((x) => x.item_id === item.id);
+        if (hit) {
+          score += Math.round(hit.pick_rate * 16);
+          reasonsVi.push(`VN2+KR ${Math.round(hit.pick_rate * 100)}%`);
+          reasonsEn.push(`VN2+KR ${Math.round(hit.pick_rate * 100)}%`);
+        }
+      }
       const carouselTarget = pickCarouselTarget(leftover, item.id, desiredItems, index, lang);
 
       scored.push({
@@ -235,4 +248,60 @@ export function recommendSlams(
   }
 
   return { slams: top, holdAdviceVi, holdAdviceEn };
+}
+
+export interface SpatulaVerdict {
+  action: 'TAKE' | 'SKIP';
+  reasonVi: string;
+  reasonEn: string;
+}
+
+export function evaluateSpatulaDecision(params: {
+  heldComponents: string[];
+  activeTraits: ActiveTraitStatus[];
+  encounterId?: EncounterId;
+  stage: number;
+  hp: number;
+  index: BuilderIndex;
+}): SpatulaVerdict {
+  const { heldComponents, activeTraits, encounterId, stage, hp } = params;
+  const hasSpatOrPan = heldComponents.includes('spatula') || heldComponents.includes('frying_pan');
+  const enc = getEncounterMeta(encounterId);
+
+  if (hasSpatOrPan) {
+    return {
+      action: 'TAKE',
+      reasonVi: 'Đang cầm sẵn 1 Xẻng/Chảo: lấy thêm để chốt +1 ô đội hình (Vương Miện/Áo Choàng)!',
+      reasonEn: 'Holding 1 Spatula/Pan: take a 2nd for +1 max team size!',
+    };
+  }
+  const nearTrait = activeTraits.find(
+    (t) => t.trait.category !== 'solo_artist' && t.nextMin !== null && t.count + 1 === t.nextMin && t.count >= 2,
+  );
+  if (nearTrait) {
+    return {
+      action: 'TAKE',
+      reasonVi: `Xẻng/Chảo mở thẳng mốc ${nearTrait.nextMin} ${nearTrait.trait.viName || nearTrait.trait.name}.`,
+      reasonEn: `Unlocks ${nearTrait.nextMin} ${nearTrait.trait.name} breakpoint directly.`,
+    };
+  }
+  if (enc.spatBonus >= 15 && hp >= 40) {
+    return {
+      action: 'TAKE',
+      reasonVi: `Lobby ${enc.shortVi} trần cao: ưu tiên Xẻng/Chảo hướng ấn mốc lớn hoặc +1 ô.`,
+      reasonEn: `High-cap ${enc.shortEn} lobby: Spatula/Pan unlocks late-game cap.`,
+    };
+  }
+  if (stage <= 2 && hp <= 60) {
+    return {
+      action: 'SKIP',
+      reasonVi: 'Ưu tiên mảnh đồ chiến đấu ghép ngay giữ máu; đừng ôm Xẻng chết.',
+      reasonEn: 'Skip for an immediate combat component to save HP.',
+    };
+  }
+  return {
+    action: 'SKIP',
+    reasonVi: 'Chưa có mốc tộc sắp chốt: ưu tiên đồ hoàn chỉnh/mảnh BIS cho carry.',
+    reasonEn: 'No active breakpoint to close; take a carry/tank component instead.',
+  };
 }

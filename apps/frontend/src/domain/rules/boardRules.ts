@@ -2,10 +2,12 @@
 // positioning heuristics, +1 breakpoint closers, utility scan, and URL hash codec.
 
 import type {
+  ChallengerMetaSnapshot,
   Set19ChampionFull,
   Set19FullData,
   Set19ItemFull,
   Set19TraitFull,
+  UnitCooccurrencePartner,
 } from '../entities/tft';
 import type { ClassifiedAugment } from './augmentClassifier';
 
@@ -469,4 +471,74 @@ export function findAutoHex(
     }
   }
   return null;
+}
+
+export function calcAutoExtraTeamSlots(
+  units: HexUnit[],
+  completedItemBag: string[],
+  augments: string[],
+  index: BuilderIndex,
+): number {
+  let extra = 0;
+  const allItems = [...completedItemBag];
+  for (const u of units) allItems.push(...u.itemIds);
+  for (const iid of allItems) {
+    const it = index.itemsById.get(iid);
+    if (!it) continue;
+    if (/tactician.*(crown|cape|shield)/i.test(it.name) || /\+1\s+(?:max\s+)?team size/i.test(it.desc || '')) {
+      extra += 1;
+    }
+  }
+  for (const aid of augments) {
+    if (!aid) continue;
+    const aug = index.data.augments.find((a) => a.id === aid);
+    if (!aug) continue;
+    const m = (aug.desc || '').match(/\+(\d+)\s+(?:max\s+)?team size/i);
+    if (m) extra += parseInt(m[1], 10);
+  }
+  return Math.min(4, extra);
+}
+
+export interface ChallengerFlexPartner {
+  unit: Set19ChampionFull;
+  partner: UnitCooccurrencePartner;
+  anchorName: string;
+}
+
+export function findChallengerFlexPartners(
+  units: HexUnit[],
+  metaSnapshot: ChallengerMetaSnapshot | null,
+  index: BuilderIndex,
+  lang: 'vi' | 'en',
+  limit = 2,
+): ChallengerFlexPartner[] {
+  if (!metaSnapshot || !metaSnapshot.unit_cooccurrence || units.length === 0) return [];
+  const onBoard = new Set(units.map((u) => u.unitId));
+  const agg = new Map<string, { score: number; bestPartner: UnitCooccurrencePartner; anchorName: string }>();
+
+  for (const hex of units) {
+    const partners = metaSnapshot.unit_cooccurrence[hex.unitId];
+    if (!partners) continue;
+    const anchor = index.unitsById.get(hex.unitId);
+    const anchorName = anchor ? (lang === 'vi' ? anchor.viName : anchor.displayName) : hex.unitId;
+    for (const p of partners) {
+      if (onBoard.has(p.unit_id)) continue;
+      if (!index.unitsById.has(p.unit_id)) continue;
+      const bonusCross = p.is_cross_trait ? 0.12 : 0;
+      const sc = p.co_rate + bonusCross + Math.max(0, (4.5 - p.avg_placement) * 0.08);
+      const prev = agg.get(p.unit_id);
+      if (!prev || sc > prev.score) {
+        agg.set(p.unit_id, { score: sc, bestPartner: p, anchorName });
+      }
+    }
+  }
+
+  return Array.from(agg.entries())
+    .sort((a, b) => b[1].score - a[1].score)
+    .slice(0, limit)
+    .map(([uid, info]) => ({
+      unit: index.unitsById.get(uid)!,
+      partner: info.bestPartner,
+      anchorName: info.anchorName,
+    }));
 }

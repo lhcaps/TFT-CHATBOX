@@ -1,13 +1,11 @@
 import { memo, useMemo, useState } from 'react';
 import { Coins, Flame, Lock, Search, X } from 'lucide-react';
-import type { UiLang } from '../../../domain/entities/tft';
+import type { ChallengerMetaSnapshot, Set19ChampionFull, Set19ItemFull, UiLang } from '../../../domain/entities/tft';
 import type { BuilderDensity, BuilderIndex } from '../../../domain/rules/boardRules';
 import { XP_TO_NEXT, type EconReport, type MatchState } from '../../../domain/rules/econEngine';
 import { SHOP_ODDS } from '../../../domain/rules/rollOddsEngine';
 import type { MatchedPlaybook, Set19Playbook } from '../../../domain/rules/set19Playbooks';
 import { smartSearch } from '../../../domain/rules/smartSearch';
-import type { Set19ChampionFull, Set19ItemFull } from '../../../domain/entities/tft';
-import type { Vn2ChallengerSnapshot } from '../../../domain/entities/tft';
 import type { UnlockProgressInfo } from '../../../domain/entities/unlock';
 
 type DockTab = 'units' | 'items' | 'augments' | 'comps';
@@ -18,9 +16,13 @@ interface ShopEconDockProps {
   lang: UiLang;
   density: BuilderDensity;
   level: number;
+  teamCap: number;
+  boardCount: number;
+  extraSlots: number;
+  onCycleExtraSlots: () => void;
   match: MatchState;
   econ: EconReport;
-  vn2Snapshot: Vn2ChallengerSnapshot | null;
+  vn2Snapshot: ChallengerMetaSnapshot | null;
   unlockByUnitId: Map<string, UnlockProgressInfo>;
   traitFilter: string | null;
   onClearTraitFilter: () => void;
@@ -36,6 +38,7 @@ interface ShopEconDockProps {
   onActionBuyXp: () => void;
   onQuickPlus5g: () => void;
   onQuickAddUnit: (unitId: string) => void;
+  onQuickAddToBench: (unitId: string) => void;
   onClickItem: (item: Set19ItemFull) => void;
   onClickAugment: (augId: string) => void;
 }
@@ -62,11 +65,13 @@ const UnitTile = memo(function UnitTile({
   lang,
   unlockInfo,
   onClick,
+  onRightClick,
 }: {
   unit: Set19ChampionFull;
   lang: UiLang;
   unlockInfo: UnlockProgressInfo | null;
   onClick: (id: string) => void;
+  onRightClick: (id: string) => void;
 }) {
   const name = lang === 'vi' ? unit.viName : unit.displayName;
   const traitsStr = (lang === 'vi' ? unit.viTraits : unit.traits).join(', ');
@@ -78,8 +83,13 @@ const UnitTile = memo(function UnitTile({
     <button
       type="button"
       draggable
+      data-tray-unit={unit.id}
       onDragStart={(e) => e.dataTransfer.setData('application/x-tft-unit', unit.id)}
       onClick={() => onClick(unit.id)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onRightClick(unit.id);
+      }}
       title={`${name} (${unit.cost}g · ${traitsStr})${unlockTip}`}
       className={`relative flex flex-col items-center p-0.5 rounded border bg-canvas hover:bg-elevated transition-colors duration-100 cursor-pointer ${COST_RING[unit.cost] ?? 'border-border'}`}
     >
@@ -142,6 +152,10 @@ export function ShopEconDock({
   lang,
   density,
   level,
+  teamCap,
+  boardCount,
+  extraSlots,
+  onCycleExtraSlots,
   match,
   econ,
   vn2Snapshot,
@@ -160,6 +174,7 @@ export function ShopEconDock({
   onActionBuyXp,
   onQuickPlus5g,
   onQuickAddUnit,
+  onQuickAddToBench,
   onClickItem,
   onClickAugment,
 }: ShopEconDockProps) {
@@ -301,9 +316,9 @@ export function ShopEconDock({
             {econ.streakGold > 0 ? ` (+${econ.streakGold}g)` : ''}
           </span>
 
-          {vn2Snapshot && vn2Snapshot.boards_parsed > 0 && (
+          {vn2Snapshot && vn2Snapshot.meta.boards_parsed > 0 && (
             <span className="ui-btn font-mono px-2 rounded border border-ok/35 bg-ok-soft/35 text-ok">
-              VN2 Cao Thủ · n={vn2Snapshot.boards_parsed}
+              {vn2Snapshot.meta.regions.map((r) => r.toUpperCase()).join('+')} Thách Đấu · n={vn2Snapshot.meta.boards_parsed}
             </span>
           )}
         </div>
@@ -339,11 +354,29 @@ export function ShopEconDock({
         <div className="rounded border border-border bg-canvas p-2 flex flex-col justify-between gap-2 min-h-0">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between font-mono ui-text-sm">
-              <span className="font-semibold text-ink">
-                {lang === 'vi' ? `Cấp ${level}` : `Lvl ${level}`}
-              </span>
+              <div className="flex items-center gap-1">
+                <span className="font-semibold text-ink">
+                  {lang === 'vi' ? `Cấp ${level}` : `Lvl ${level}`}
+                </span>
+                <span className="ui-text-xs text-amber-accent tabular-nums">
+                  ({boardCount}/{teamCap})
+                </span>
+                <button
+                  type="button"
+                  data-btn-extra-slot="true"
+                  onClick={onCycleExtraSlots}
+                  title={lang === 'vi' ? 'Cộng ô đội hình thủ công (Vương Miện/Lõi)' : 'Manual +1 team size (Crown/Augment)'}
+                  className={`px-1 py-0 rounded border font-mono text-[10.5px] cursor-pointer ${
+                    extraSlots > 0
+                      ? 'border-amber-accent bg-amber-soft text-amber-accent font-semibold'
+                      : 'border-border bg-surface text-ink-muted hover:text-amber-accent'
+                  }`}
+                >
+                  {extraSlots > 0 ? `+${extraSlots}` : '+1'}
+                </button>
+              </div>
               <span className="ui-text-xs text-ink-muted tabular-nums">
-                {xpNeeded > 0 ? `${match.xp}/${xpNeeded} XP` : 'MAX'}
+                {xpNeeded > 0 ? `${match.xp}/${xpNeeded}` : 'MAX'}
               </span>
             </div>
             <div className="h-2 rounded-full bg-surface overflow-hidden border border-border">
@@ -365,19 +398,23 @@ export function ShopEconDock({
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
+              data-btn-buy-xp="true"
               onClick={onActionBuyXp}
               disabled={match.gold < 4 || level >= 10}
-              className="ui-btn px-2 rounded border border-[oklch(0.62_0.11_240/0.55)] bg-[oklch(0.24_0.045_240)] text-[oklch(0.86_0.07_240)] font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
+              className="ui-btn gap-1 px-2 rounded border border-[oklch(0.62_0.11_240/0.55)] bg-[oklch(0.24_0.045_240)] text-[oklch(0.86_0.07_240)] font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
             >
-              {lang === 'vi' ? 'Mua XP -4g' : 'Buy XP -4g'}
+              <span>{lang === 'vi' ? 'XP -4g' : 'XP -4g'}</span>
+              <kbd className="text-[10px] opacity-75">F</kbd>
             </button>
             <button
               type="button"
+              data-btn-reroll="true"
               onClick={onActionRoll}
               disabled={match.gold < 2}
-              className="ui-btn px-2 rounded border border-amber-border bg-amber-soft text-amber-accent font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
+              className="ui-btn gap-1 px-2 rounded border border-amber-border bg-amber-soft text-amber-accent font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
             >
-              {lang === 'vi' ? 'Đổi lại -2g' : 'Reroll -2g'}
+              <span>{lang === 'vi' ? 'Roll -2g' : 'Roll -2g'}</span>
+              <kbd className="text-[10px] opacity-75">D</kbd>
             </button>
           </div>
         </div>
@@ -515,6 +552,7 @@ export function ShopEconDock({
                     lang={lang}
                     unlockInfo={unlockByUnitId.get(u.id) ?? null}
                     onClick={onQuickAddUnit}
+                    onRightClick={onQuickAddToBench}
                   />
                 ))}
               </div>
@@ -594,7 +632,7 @@ export function ShopEconDock({
                 {vn2Snapshot && vn2Snapshot.comp_stats.length > 0 && (
                   <div className="pt-1.5 border-t border-border/60 space-y-1">
                     <div className="ui-text-xs font-mono text-ok">
-                      VN2 Cao Thủ · n={vn2Snapshot.boards_parsed} ({vn2Snapshot.patch})
+                      {vn2Snapshot.meta.regions.map((r) => r.toUpperCase()).join('+')} Thách Đấu · n={vn2Snapshot.meta.boards_parsed} ({vn2Snapshot.meta.patch_window})
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
                       {vn2Snapshot.comp_stats.slice(0, 6).map((cs) => (

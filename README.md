@@ -5,7 +5,7 @@
 **Live Demo (Zero Setup):** [https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)
 
 > **VNG ZingPlay Game Studios · GPOF 2027 Portfolio Showcase**
-> Out-of-game tactical companion for *Teamfight Tactics* **Set 19: Prismatic Tour (Patch 19.2b)** featuring **3 interconnected tools (`Codex | Coach | Builder`)**, **Clean Architecture** across frontend & backend, full bilingual **EN / VI** official Riot **CommunityDragon** metadata with **318 local HD WebP icons**, a **32-Unlock live indicator engine**, **Hero HP/Gold HUD**, **Seamless Local AI Agent Bridge (`board_context` + `position_action` + Ollama streaming)**, **NetworkX Knowledge Graph**, **Supabase pgvector RRF hybrid search**, and **n8n** patch monitoring.
+> Out-of-game tactical companion for *Teamfight Tactics* **Set 19: Prismatic Tour (Patch 19.2b)** featuring **3 interconnected tools (`Codex | Coach | Builder`)**, **Clean Architecture** across frontend & backend, full bilingual **EN / VI** official Riot **CommunityDragon** metadata with **318 local HD WebP icons**, a **real `VN2 + KR` Challenger Snapshot (`280` matches / `2,240` boards, Item Trios & `CO_PLAYED_WITH` Knowledge Graph edges)**, **Opening Encounters (`Tiệc Cua`)**, **3-Augment Compare Advisor**, **TFT `F/D/E/W/L` + `Ctrl+Z` hotkeys**, a **32-Unlock live indicator engine**, **Hero HP/Gold HUD**, **Seamless Local AI Agent Bridge (`board_context` + `position_action` + Ollama streaming)**, **Supabase pgvector RRF hybrid search**, and **n8n** patch monitoring.
 
 ![Hexline Builder View — Hero HP/Gold HUD & 32-Unlock System (1440×900)](./docs/assets/demo-builder-desktop.png)
 
@@ -21,7 +21,7 @@
 
 | Mode | Purpose | Key Capabilities |
 |---|---|---|
-| **`Builder`** (default) | Zero-Scroll `100dvh` TFT HUD (`375px–2560px`) | **Hero HP Card** (`clamp(24px–34px)`, dynamic Emerald/Amber/Crimson bar, `~X mạng`, Verdict) & **Hero Gold Pod** (`clamp(22px–32px)`, `-1/+1/+5`, `+Xg lợi tức`, `W/L` Streak, `5` Interest Pillars); **32-Unlock live indicator engine** (Tray `Khóa` filter + single-node CSS padlock pips, unclipped Hex/Bench lock & cyan catalyst dots, Popover Unlock Box w/ `+ Thêm mồi` & `Đã mở khóa` toggle, Right Rail **`Ghép Đồ | Khắc Chế | Mở Khóa`** tab wired into `rollOddsEngine`); **318 HD WebP icons (`1.28 MiB`)**, **Real `VN2 Cao Thủ · n=320` snapshot**, **5 Consumables**, **36 Radiant pairs**, **Deep Augment Inspector**, **6 Positioning Presets**, and **`Coach Cao Thủ`** drawer. |
+| **`Builder`** (default) | Zero-Scroll `100dvh` TFT HUD (`375px-2560px`) | **Hero HP Card** (`clamp(24px-34px)`, direct click-to-edit, dynamic bar, `~X mạng`, smart streak/survival Verdict) & **Hero Gold Pod** (`clamp(22px-32px)`, direct click-to-edit, `-1/+1/+5`, `+Xg lợi tức`, `W/L` Streak); **TFT Live-Match UX** (`F` Buy XP, `D` Roll, `E` Sell hovered unit, `W` Win `+1g` before interest, `L` Loss popover w/ `1-2 / 3-4 / 5+ quân` & `Trừ HP / HP còn lại`, `Ctrl+Z` 15-step Undo, smart auto-bench overflow, right-click -> Bench, `+1` extra slot chip); **Opening Encounters (`Tiệc Cua` `+8g` PvE)**, **Carousel `X-4` Spatula/Pan `TAKE/SKIP` cue**, **3-Augment Compare Advisor (`#1 TỐT NHẤT`)**, **`Kẹp Thách Đấu` flex partners & Top 2 Challenger Item Trios** (`VN2 + KR`, `n=2,240` boards), **32-Unlock live indicator engine**, **318 HD WebP icons (`1.28 MiB`)**, **5 Consumables**, **36 Radiant pairs**, **6 Positioning Presets**, and **`Coach Cao Thủ`** drawer. |
 | **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
 | **`Coach`** | Situational decision engine + Local AI Bridge | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). In `LOCAL` mode, attaches full structured `board_context` to `/api/chat`, streams `meta -> citation_start -> token -> citation_end -> done`, parses inline `position_action` JSON into 1-click `Áp dụng xếp bài`, and gracefully falls back to the Offline Challenger Engine if Ollama is unavailable. |
 
@@ -37,10 +37,10 @@ Both frontend and backend enforce strict layer boundaries verified automatically
 apps/frontend/src/
   domain/
     entities/          # Pure TS contracts (tft, builder, match, unlock, tacticalContext, chat)
-    rules/             # 12 pure-TS engines (unlockEngine, rollOddsEngine, econEngine, boardRules, ...)
-    __tests__/         # runDomainTests.ts (13 tests + domain boundary guard)
+    rules/             # 14 pure-TS engines (unlockEngine, rollOddsEngine, econEngine, augmentAdvisor, encounterEngine, boardRules, ...)
+    __tests__/         # runDomainTests.ts (14 tests + domain boundary guard)
   application/         # challengerCoach, serializeTacticalContext, demoEngine, demoData, compParser
-  infrastructure/      # api/ (chat, sessions), loaders/ (set19Full, vn2Snapshot), storage/ (boardCodec, featureFlags)
+  infrastructure/      # api/ (chat, sessions), loaders/ (set19Full, metaSnapshot), storage/ (boardCodec, featureFlags)
   presentation/        # features/{builder,codex,coach}/ + shared/ (ChatShell, MessageList, Composer, ui/, hooks/)
 
 apps/backend/app/
@@ -70,8 +70,9 @@ apps/backend/app/
 | **Champion Unlocks** | **32 / 32** EN + VI quests + live progress evaluator + `Catalyst -> Unlocks` reverse links | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
 | **Prismatic Tour Quests** | **5 / 5** (Heartsteel, Ionic Spark, K/DA, Pentakill, True Damage) | EN + VI |
 | **Official Icons** | **318 HD local WebP (`1.28 MiB`, `?v=2`)** (`160×160` champs · `96×96` items/augs · `64×64` traits) | `brokenIcons: 0` |
-| **Challenger Encyclopedia** | **8 bilingual chapters** synced to `econEngine` & `rollOddsEngine` | [`tftEncyclopedia.ts`](./apps/frontend/src/domain/rules/tftEncyclopedia.ts) |
-| **Real `VN2` Challenger Snapshot** | **40 Ranked Set 19 matches / 320 boards** (`26` comps, `69` units w/ finished items, zero PUUIDs/keys) | [`vn2_challenger_snapshot.json`](./apps/frontend/public/data/vn2_challenger_snapshot.json) |
+| **Challenger Encyclopedia** | **9 bilingual chapters** (incl. Chapter 9 `Meta Thách Đấu VN2 + KR`) synced to `econEngine` & `rollOddsEngine` | [`tftEncyclopedia.ts`](./apps/frontend/src/domain/rules/tftEncyclopedia.ts) |
+| **Dual-Region `VN2 + KR` Challenger Snapshot** | **280 Ranked Set 19 matches / 2,240 boards** (`140 VN2 + 140 KR`, `28` comps, `92` unit item profiles, `63` Item Trios, `85` co-occurrence matrices, zero PUUIDs/keys) | [`challenger_meta_snapshot.json`](./apps/frontend/public/data/challenger_meta_snapshot.json) (`116.3 KiB`), [`META_RESEARCH_REPORT.md`](./docs/META_RESEARCH_REPORT.md) |
+| **Backend KG Meta Enrichment** | `CO_PLAYED_WITH` weighted edges + `challenger_trios` + `meta_comps` injected into `QueryRouter` | [`builder.py`](./apps/backend/app/graph/builder.py), [`query_router.py`](./apps/backend/app/application/query_router.py) |
 
 ---
 
@@ -79,11 +80,11 @@ apps/backend/app/
 
 | Check | Result | Evidence |
 |---|---|---|
-| **Backend Suite (`pytest`)** | **39 / 39 PASS** (0.81s, incl. AST boundary guards + 5 mocked-Ollama Local AI E2E tests) | [`test_architecture_boundaries.py`](./apps/backend/tests/test_architecture_boundaries.py), [`test_local_ai_integration.py`](./apps/backend/tests/test_local_ai_integration.py) |
-| **Pure-TS Domain + Boundary Tests** | **13 / 13 PASS** (incl. 32-unlock engine, `rollOddsEngine` lock gate, `boardCodec` round-trip, boundary guard) | [`runDomainTests.ts`](./apps/frontend/src/domain/__tests__/runDomainTests.ts) |
+| **Backend Suite (`pytest`)** | **39 / 39 PASS** (0.75s, incl. AST boundary guards, `CO_PLAYED_WITH` KG edges, dual-region trios/co-occurrence, playbook ID verification & 5 mocked-Ollama Local AI E2E tests) | [`test_architecture_boundaries.py`](./apps/backend/tests/test_architecture_boundaries.py), [`test_riot_match_pipeline.py`](./apps/backend/tests/test_riot_match_pipeline.py) |
+| **Pure-TS Domain + Boundary Tests** | **14 / 14 PASS** (incl. encounters, 3-augment advisor on Scuttle Puddle, extra team slots, spatula, flex partners, 9 encyclopedia chapters, 32-unlock engine & boundary guard) | [`runDomainTests.ts`](./apps/frontend/src/domain/__tests__/runDomainTests.ts) |
 | **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, **0 warnings** (`index.js` **`127.54 kB / 35.52 kB gzip`**, `domain-rules` `81.98 kB`, `codex-app` `82.79 kB`) | [`apps/frontend/`](./apps/frontend) |
-| **6-Viewport CDP QA (`375px–2560px`)** | **Basic `DOM 753` (`<1,000`), `brokenIcons: 0`, `overlaps: 0`, `scrollH == innerH` on desktop, `0` errors/blur** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, **0 warnings** (`index.js` **`143.85 kB / 39.33 kB gzip`**, `domain-rules` `101.48 kB`, `codex-app` `82.89 kB`) | [`apps/frontend/`](./apps/frontend) |
+| **Real-Match `Tiệc Cua` E2E + 4-Viewport CDP QA (`375px-2560px`)** | **Basic `DOM 774`, populated `972` (`<1,000`), `brokenIcons: 0`, `scrollH == innerH` on desktop, `F/D/E/Ctrl+Z`, Loss `HP còn lại`, `2-4` Spatula, `2-7` `+8g`, 3-Augment `#1`, `Kẹp Thách Đấu`, Jax Trios, Codex Ch.9 (`2.240`), `0` errors/blur** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Docker Compose validation** | `docker compose -f infra/docker-compose.yml config --quiet` exit `0` | [`infra/docker-compose.yml`](./infra/docker-compose.yml) |
 | **GitHub Actions CI** | `backend-ci` + `frontend-ci` configured (typecheck, domain tests, build, hygiene grep) | [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) |
 
