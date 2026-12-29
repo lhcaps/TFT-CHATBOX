@@ -99,7 +99,7 @@ body {
   --ui-sm: clamp(12px, 0.82vw, 14.5px);
   --ui-base: clamp(13px, 0.92vw, 16px);
   --ui-btn-h: clamp(28px, 2.1vw, 36px);
-  --dock-h: clamp(195px, 26dvh, 320px);
+  --dock-h: clamp(192px, 26dvh, 315px);
 }
 
 /* Pure CSS 4x7 TFT hex geometry & paint isolation for weak-PC 60fps */
@@ -109,6 +109,52 @@ body {
 
 .contain-box {
   contain: layout style;
+}
+
+/* Single-node CSS padlock badge for tray tiles (saves ~100 SVG DOM nodes) */
+.unlock-tile-pip {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--color-amber-accent);
+  border: 1px solid var(--color-canvas);
+  pointer-events: none;
+}
+
+.unlock-tile-pip::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 5px;
+  height: 4px;
+  border: 1.5px solid var(--color-canvas);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.unlock-tile-pip::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  width: 7px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--color-canvas);
+}
+
+.unlock-tile-pip-open {
+  background: var(--color-ok);
+}
+
+.unlock-tile-pip-open::before {
+  left: 4px;
+  transform: translateY(-1px) rotate(-18deg);
+  transform-origin: bottom right;
 }
 
 .ui-btn {

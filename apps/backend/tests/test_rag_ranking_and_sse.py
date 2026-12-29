@@ -153,12 +153,13 @@ async def test_sse_emits_citation_end_before_done():
                 if line.startswith("event: "):
                     events.append(line.split("event: ", 1)[1].strip())
 
-    assert events[0] == "citation_start"
+    assert events[0] == "meta", f"Expected meta first, got {events}"
+    assert events[1] == "citation_start", f"Expected citation_start after meta, got {events}"
     assert "citation_progress" in events
     assert "token" in events
     assert "citation_end" in events
     assert "done" in events
-    assert events.index("citation_end") < events.index("done"), f"Wrong SSE order: {events}"
+    assert events.index("meta") < events.index("citation_start") < events.index("citation_end") < events.index("done"), f"Wrong SSE order: {events}"
 
 
 @pytest.mark.asyncio

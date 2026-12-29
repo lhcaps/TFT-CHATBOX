@@ -94,7 +94,7 @@ UNLOCK_VI_MAP: dict[str, tuple[str, str]] = {
     "lee_sin": ("Gây 40 sát thương lên người chơi địch khi đang đặt Xayah trên sân.", "Chuỗi thắng cùng Xayah giúp hoàn thành rất nhanh; đi kèm chuỗi mở Wukong và Janna."),
     "mordekaiser": ("Đạt 9 cấp sao độc nhất của tướng Pentakill trong giao tranh.", "Nâng Gnar, Olaf, Karthus, Viego và Yorick/Kayle để vượt mốc 9 cấp sao."),
     "pyke": ("Kết thúc giao tranh với người chơi khi còn từ 85 vàng trở lên ở Cấp 7+.", "Chỉ cần 1 vòng giữ 85g ở Cấp 7+ nếu còn nhiều Máu để mở vĩnh viễn Pyke."),
-    "taliyah": ("Đặt mỗi mức giá tiền (1/2/3/4c) ít nhất 1 tướng bắt đầu trên ô Beach Pop.", "Rải các tướng 1, 2, 3, 4 vàng vào ô Beach Pop khi bàn cờ đã kích hoạt ô hiệu ứng."),
+    "taliyah": ("Đặt mỗi mức giá tiền (1/2/3/4g) ít nhất 1 tướng bắt đầu trên ô Beach Pop.", "Rải các tướng 1, 2, 3, 4 vàng vào ô Beach Pop khi bàn cờ đã kích hoạt ô hiệu ứng."),
     "teemo": ("Tích lũy 900 Hype bằng tộc Hyperpop.", "Kẹp Ziggs, Kobuko, Lulu, Tristana kèm đồ Mana để liên tục tung chiêu tích Hype."),
     "vladimir": ("Ở Cấp 8+, chỉ đặt đúng 1 tướng ở 2 hàng đầu.", "Kéo toàn bộ tướng cận chiến trừ 1 tank chính xuống 2 hàng sau trong 1 trận ở Cấp 8."),
     "baron_nashor": ("Thu thập đủ 5 Nhạc Cụ Huyền Bí (mỗi bậc hiếm 1 cái) qua tộc Composer của Malzahar và để Malzahar mạnh nhất gây 60.000 sát thương.", "Ghép sớm đồ Mana + AP (Mũ Thích Nghi / Găng Bảo Thạch) cho Malzahar và mua mọi Nhạc Cụ xuất hiện trong shop."),

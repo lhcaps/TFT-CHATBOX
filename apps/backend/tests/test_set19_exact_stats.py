@@ -221,9 +221,9 @@ def test_builder_playbooks_and_slam_ids_exist_in_full_demo(full_demo):
     item_ids = {i["id"] for i in full_demo["items"]}
     trait_ids = {t["id"] for t in full_demo["traits"]}
 
-    pb_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "set19Playbooks.ts").read_text(encoding="utf-8")
-    rules_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "boardRules.ts").read_text(encoding="utf-8")
-    slam_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "itemSlamEngine.ts").read_text(encoding="utf-8")
+    pb_src = (REPO_ROOT / "apps" / "frontend" / "src" / "domain" / "rules" / "set19Playbooks.ts").read_text(encoding="utf-8")
+    rules_src = (REPO_ROOT / "apps" / "frontend" / "src" / "domain" / "rules" / "boardRules.ts").read_text(encoding="utf-8")
+    slam_src = (REPO_ROOT / "apps" / "frontend" / "src" / "domain" / "rules" / "itemSlamEngine.ts").read_text(encoding="utf-8")
 
     # Assert every unitId / carryId exists in 94 Set 19 champions
     for m in re.finditer(r"(?:unitId|carryId):\s*'([^']+)'", pb_src):

@@ -17,15 +17,17 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('node_modules')) {
             if (id.includes('react') || id.includes('scheduler')) return 'react-vendor';
-            if (id.includes('framer-motion')) return 'motion-vendor';
-            if (id.includes('lucide-react')) return 'lucide-vendor';
             return 'ui-vendor';
           }
-          if (id.includes('/src/demo/demoEngine') || id.includes('/src/demo/demoData')) {
-            return 'codex-engine';
+          if (id.includes('/src/domain/rules/')) {
+            return 'domain-rules';
           }
-          if (id.includes('/src/builder/set19Playbooks') || id.includes('/src/builder/tftEncyclopedia')) {
-            return 'builder-data';
+          if (
+            id.includes('/src/application/demoEngine') ||
+            id.includes('/src/application/demoData') ||
+            id.includes('/src/presentation/features/codex/')
+          ) {
+            return 'codex-app';
           }
         },
       },

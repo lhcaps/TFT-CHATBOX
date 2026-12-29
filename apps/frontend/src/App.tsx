@@ -1,22 +1,22 @@
 import { useEffect, useCallback, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { Toaster, toast } from 'sonner';
-import type { CoachSpotState, Mode, UiLang, UiTab } from './api/types';
-import { FeatureFlagProvider, useAppMode } from './lib/featureFlags';
-import { useSession } from './hooks/useSession';
-import { useStreamingMessages } from './hooks/useStreamingMessages';
-import { ChatShell } from './components/ChatShell';
-import { ModeTabs } from './components/ModeTabs';
-import { BUILDER_STORAGE_KEY, type BuilderState } from './components/SquadBuilder';
-import {
-  buildBuilderIndex,
-  decodeBoardHash,
-  findAutoHex,
-  type HexUnit,
-} from './builder/boardRules';
-import { SET19_META_COMP_DEFS } from './demo/demoData';
-import { loadSet19FullData, type Set19FullData } from './demo/set19FullLoader';
-import { normalizeSearchText as normalizeQuery } from './builder/smartSearch';
+import type { CoachSpotState, PositionPresetKey } from './domain/entities/chat';
+import type { Mode, UiLang, UiTab } from './domain/entities/tft';
+import { FeatureFlagProvider, useAppMode } from './infrastructure/storage/featureFlags';
+import { useSession } from './presentation/shared/hooks/useSession';
+import { useStreamingMessages } from './presentation/shared/hooks/useStreamingMessages';
+import { ChatShell } from './presentation/shared/ChatShell';
+import { ModeTabs } from './presentation/shared/ModeTabs';
+import { BUILDER_STORAGE_KEY, type BuilderState } from './presentation/features/builder/SquadBuilder';
+import { buildBuilderIndex, findAutoHex, type HexUnit } from './domain/rules/boardRules';
+import { applyPositioningPreset } from './domain/rules/positioningEngine';
+import { decodeBoardHash } from './infrastructure/storage/boardCodec';
+import { SET19_META_COMP_DEFS } from './application/demoData';
+import { loadSet19FullData, type Set19FullData } from './infrastructure/loaders/set19FullLoader';
+import { normalizeSearchText as normalizeQuery } from './domain/rules/smartSearch';
+import { fetchLocalHealth } from './infrastructure/api/chat';
+import type { BoardContextPayload } from './domain/entities/tacticalContext';
 
 const LANG_STORAGE_KEY = 'hexline_lang_v1';
 
@@ -48,6 +48,7 @@ function loadInitialBuilder(): BuilderState {
           units: parsed.units,
           heldComponents: Array.isArray(parsed.heldComponents) ? parsed.heldComponents : [],
           augments: Array.isArray(parsed.augments) ? parsed.augments : [],
+          unlockedUnitIds: Array.isArray(parsed.unlockedUnitIds) ? parsed.unlockedUnitIds : [],
         };
       }
     }
@@ -64,6 +65,7 @@ function AppInner() {
   const [uiTab, setUiTab] = useState<UiTab>('builder');
   const [uiLang, setUiLang] = useState<UiLang>(loadInitialLang);
   const [set19Data, setSet19Data] = useState<Set19FullData | null>(null);
+  const [localHealth, setLocalHealth] = useState<{ ollama: string; model?: string } | null>(null);
   const [builderState, setBuilderState] = useState<BuilderState>(loadInitialBuilder);
   const [importedBoardIds, setImportedBoardIds] = useState<string[]>([]);
   const [coachSpot, setCoachSpot] = useState<CoachSpotState>({
@@ -105,6 +107,18 @@ function AppInner() {
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
+
+  useEffect(() => {
+    if (isDemoMode) {
+      setLocalHealth(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchLocalHealth().then((h) => {
+      if (!cancelled) setLocalHealth({ ollama: h.ollama, model: h.model });
+    });
+    return () => { cancelled = true; };
+  }, [isDemoMode]);
 
   useEffect(() => {
     void loadSet19FullData()
@@ -213,6 +227,43 @@ function AppInner() {
         streamedSessionIdRef.current = target.id;
       }
       const targetId = target.id;
+      let boardContext: BoardContextPayload | undefined = undefined;
+      if (!isDemoMode && builderState.units.length > 0 && set19Data) {
+        boardContext = {
+          round: `${builderState.stage === 'stage2' ? 2 : builderState.stage === 'stage3' ? 3 : builderState.stage === 'stage4' ? 4 : 5}-1`,
+          stage: builderState.stage,
+          level: builderState.level,
+          xp: 0,
+          hp: 100,
+          livesLeft: 0,
+          gold: 0,
+          interest: 0,
+          maxInterest: 5,
+          streak: 0,
+          econVerdict: 'SAVE',
+          board: builderState.units.map((u) => ({
+            id: u.unitId,
+            name: set19Data.champions.find((c) => c.id === u.unitId)?.displayName ?? u.unitId,
+            star: u.star ?? 1,
+            row: u.row,
+            col: u.col,
+            items: u.itemIds,
+          })),
+          bench: (builderState.bench ?? []).filter((b): b is NonNullable<typeof b> => Boolean(b)).map((b) => ({
+            id: b.unitId,
+            name: set19Data.champions.find((c) => c.id === b.unitId)?.displayName ?? b.unitId,
+            star: b.star ?? 1,
+          })),
+          heldComponents: builderState.heldComponents,
+          completedBag: builderState.completedItemBag ?? [],
+          augments: builderState.augments,
+          activeTraits: [],
+          missingUtility: [],
+          unlockStates: [],
+          topPlaybook: null,
+          vn2Ref: null,
+        };
+      }
       sendMessage({
         sessionId: targetId,
         message,
@@ -220,12 +271,13 @@ function AppInner() {
         lang: uiLang,
         coachSpot: opts?.coachSpot,
         importedBoardIds: opts?.importedBoardIds,
+        boardContext,
         onComplete: isDemoMode
           ? (assistantMsg, userMsg) => appendDemoExchange(targetId, userMsg, assistantMsg)
           : undefined,
       });
     },
-    [currentSession, newSession, isDemoMode, sendMessage, appendDemoExchange, uiTab, uiLang],
+    [currentSession, newSession, isDemoMode, sendMessage, appendDemoExchange, uiTab, uiLang, builderState, set19Data],
   );
 
   const handleAddToBuilder = useCallback(
@@ -267,6 +319,20 @@ function AppInner() {
       void handleSend(prompt, { coachSpot, importedBoardIds, overrideMode: 'coach' });
     },
     [uiLang, handleSend, coachSpot, importedBoardIds],
+  );
+
+  const handleApplyPresetFromChat = useCallback(
+    (preset: PositionPresetKey) => {
+      if (!set19Data || builderState.units.length === 0) return;
+      const idx = buildBuilderIndex(set19Data);
+      setBuilderState((prev) => ({
+        ...prev,
+        units: applyPositioningPreset(preset, prev.units, idx),
+      }));
+      setUiTab('builder');
+      toast.success(uiLang === 'vi' ? `Đã áp dụng xếp bài: ${preset}` : `Applied preset: ${preset}`);
+    },
+    [set19Data, builderState.units.length, uiLang],
   );
 
   const handleOpenCompInBuilder = useCallback(
@@ -426,11 +492,15 @@ function AppInner() {
             <button
               type="button"
               onClick={() => handleSwitchAppMode('local')}
-              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+              className={`px-1.5 py-0.5 rounded cursor-pointer whitespace-nowrap ${
                 !isDemoMode ? 'bg-ok-soft text-ok font-semibold' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              LOCAL
+              {!isDemoMode && localHealth
+                ? (localHealth.ollama === 'healthy' && localHealth.model
+                    ? `LOCAL · ${localHealth.model}`
+                    : 'LOCAL · offline')
+                : 'LOCAL'}
             </button>
           </div>
         </div>
@@ -463,6 +533,7 @@ function AppInner() {
         onAddToBuilder={handleAddToBuilder}
         onAskCoach={handleAskCoach}
         onOpenCompInBuilder={handleOpenCompInBuilder}
+        onApplyPreset={handleApplyPresetFromChat}
         onSendBuilderToCoach={handleSendBuilderToCoach}
         error={chatError ?? sessionsError}
         onClearError={() => {

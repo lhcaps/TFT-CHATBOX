@@ -19,7 +19,7 @@
 | **Bilingual `viName` coverage** | **> 95%** | Joined strictly by `apiName` across `cdragon_tft_en_us.json` + `cdragon_tft_vi_vn.json` |
 | **Template & copy leaks** | **0** | Zero `@var@`, `%i:...%`, `<br>`, or em-dash leaks across the entire dataset |
 | **HTTP 200 icon spot-check** | **4 / 4 PASS** | `baron_nashor`, `arcanist`, `adaptive_helm`, `heartsteel_prismatic_tour` all returned HTTP `200` on `raw.communitydragon.org/latest/game/` |
-| **Exported lazy dataset** | **611,935 bytes (597.6 KiB)** | [`apps/frontend/public/data/set19_full_demo.json`](../apps/frontend/public/data/set19_full_demo.json) (all local WebP icons cache-busted with `?v=2`) |
+| **Exported lazy dataset** | **611,935 bytes (597.6 KiB)** | [`apps/frontend/public/data/set19_full_demo.json`](../apps/frontend/public/data/set19_full_demo.json) (local WebP `?v=2`, zero `1c..4c` leaks) |
 | **Local HD WebP icons** | **318 / 318 valid (`1.28 MiB`)** | `94` champs (`160×160` q86) + `158` items (`96×96` q86) + `16` featured augs (`96×96` q86) + `50` traits (`64×64` q90) via `ImageOps.fit` LANCZOS |
 | **Real `VN2` Challenger snapshot** | **40 matches / 320 boards** | [`vn2_challenger_snapshot.json`](../apps/frontend/public/data/vn2_challenger_snapshot.json) (`26` canonical comps, `69` units w/ finished items, `min_sample=3`, zero PUUIDs/keys) |
 
@@ -30,8 +30,8 @@
 | Check | Result |
 |---|---|
 | `export_demo_index.py` | **PASS** (exit 0, HTTP 200 spot-checks + leak assertions) |
-| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **32 / 32 PASS** (0.82s) — incl. HD WebP dimension checks (`>=128px` champs, `>=96px` items/augs, `>=64px` traits) + canonical `Match-V1` & zero PUUID/key check |
-| `runBuilderTests.ts` (Pure-TS TFT Engines) | **11 / 11 PASS** — `smartSearch` (typos/aliases/VI diacritics), `augmentClassifier` (391 augs + `+1` trait + effective stats), `econEngine`, `rollOddsEngine`, `benchEngine`, `positioningEngine` (6 presets + `hp: null`), `boardRules` (36 Radiant pairs, Unique guard, bag hash), `consumablesEngine`, `tftEncyclopedia` (8 chapters) |
+| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **39 / 39 PASS** (0.81s) — incl. AST Clean Architecture boundary guards (`test_architecture_boundaries.py` 2/2), mocked-Ollama Local AI E2E bridge (`test_local_ai_integration.py` 5/5), HD WebP dimension checks, and canonical `Match-V1` + zero PUUID/key check |
+| `runDomainTests.ts` (Pure-TS Domain + Boundary) | **13 / 13 PASS** — Clean Architecture boundary guard, 32-unlock evaluator + `rollOddsEngine` lock gate, `boardCodec` `unlockedUnitIds` round-trip, `smartSearch`, `augmentClassifier`, `econEngine`, `benchEngine`, `positioningEngine`, `boardRules`, `consumablesEngine`, `tftEncyclopedia` |
 | Historical Set 17 smoke test (pre-migration baseline) | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, `1716.0s`, `gpu_available: false` recorded in [`smoke_test_results.json`](../apps/backend/scripts/smoke_test_results.json)) |
 | Supabase migrations `0001..0005` (`VECTOR(1024)`) | **PASS** — ready for `qwen3-embedding:0.6b` on a fresh DB |
 | n8n JSON strict parse (4 workflows) | **PASS** (0 duplicate keys) |
@@ -45,10 +45,10 @@
 | Check | Result |
 |---|---|
 | `tsc --noEmit` | **PASS** (exit 0) |
-| `vite build` | **PASS — 0 warnings** (`index.js` **`141.28 kB / 42.13 kB gzip`**, `react-vendor` `157.71 kB`, `ui-vendor` `152.27 kB`, `builder-data` `54.98 kB`, `codex-engine` `43.42 kB`, CSS `56.58 kB / 10.69 kB gzip`) |
+| `vite build` | **PASS — 0 warnings** (`index.js` **`127.54 kB / 35.52 kB gzip`**, `domain-rules` `81.98 kB / 28.26 kB gzip`, `codex-app` `82.79 kB / 24.99 kB gzip`, `react-vendor` `158.34 kB`, `ui-vendor` `184.40 kB`, CSS `56.29 kB / 10.68 kB gzip`) |
 | External DnD libraries | **0 KB** (native HTML5 DnD + direct `hexline/item-move` drag + 1-click/tap hybrid) |
 | `backdrop-filter: blur` on Builder/Coach | **0** (solid Obsidian surfaces) |
-| Live DOM node count | **877** (fully populated w/ unclipped stars/items, gate `< 1,000`) |
+| Live DOM node count | **753** (Basic mode, gate `< 1,000` — single-node CSS padlock pips saved ~120 SVG DOM nodes) |
 | Cost-unit / self-ad / template hygiene | **0** `1c..7c` leaks, **0** em dashes, **0** `"hỗ trợ gõ sai"` / `"Coach sâu"` notes |
 | Interaction timing (4 rapid clicks) | **6.4 ms** |
 | Stories 25–27 v2 Features | **PASS** (`160×160` HD portraits `minChampNaturalW: 160`, `VN2 Cao Thủ · n=320` live stats, unclipped `12px–13px` 1-click star badge `★★->★★★`, `24px–28px` equipped items w/ direct drag & right-click unequip, Portal-safe Champion/Augment popovers `unclipped: true`, single top-bar `Coach Cao Thủ` drawer zero overlap w/ `5g/7g`, zero-scroll `100dvh` desktop HUD) |
@@ -65,16 +65,16 @@
 
 | Check / Breakpoint | View | `scrollWidth / clientWidth` | `<GameIcon>` (Loaded / Fallback) | Result |
 |---|---|---|---|---|
-| `1440×900` | `Codex` seeded (`demo-chat-desktop.png`) | `1440 / 1440` | `4 / 0` (peak `34 / 0`) | **PASS** (`Baron Nashor` 7c + `Annie` + `Adaptive Helm`, `Graph + RRF`, `Units 94..Patch 19.2b` strip, `AS on Cast`) |
+| `1440×900` | `Codex` seeded (`demo-chat-desktop.png`) | `1440 / 1440` | `4 / 0` (peak `34 / 0`) | **PASS** (`Baron Nashor` 7g + `Annie` + `Adaptive Helm`, `Graph + RRF`, `Units 94..Patch 19.2b` strip, `AS on Cast`) |
 | `1440×900` | `Codex` autocomplete (`malz`) | `1440 / 1440` | `>= 1` match | **PASS** |
 | `1440×900` | `Codex` 8 bilingual VI/EN prompts | `1440 / 1440` | up to `34 / 0` | **PASS** (Meta Comps, Recurve Bow reverse craft, Radiant Adaptive Helm, Malzahar Catalyst->Baron, K/DA roster, Prismatic Tour augments, Annie vs Jax, Aatrox out-of-set) |
 | `1440×900` | `Coach` (`demo-coach-desktop.png`) | `1440 / 1440` | `11 / 0` | **PASS** (`CoachSpotBar` `4-2 + Contested + Tear/Rod/Bow`, `PRIMARY / OPTION 2 / PIVOT FALLBACK / RISK`) |
-| `2560×1440` | `Builder` Ultrawide (`demo-builder-2560.png`) | `2560 / 2560` | `scrollH 1440`, `void 10px`, `btn 13px/36px`, `item 28px`, `broken 0` | **PASS** |
-| `1920×1080` | `Builder` FHD | `1920 / 1920` | `scrollH 1080`, `void 9px`, `btn 13px/36px`, `item 28px`, `broken 0` | **PASS** |
-| `1440×900` | `Builder` Desktop (`demo-builder-desktop.png`) | `1440 / 1440` | `scrollH 900`, `void 7px`, `btn 11px/30.2px`, `item 24px`, `broken 0` | **PASS** |
-| `1280×800` | `Builder` Laptop | `1280 / 1280` | `scrollH 800`, `void 6px`, `btn 11px/28px`, `item 24px`, `broken 0` | **PASS** |
-| `768×1024` | `Builder` Tablet | `768 / 768` | `btn 11px/28px`, `item 20px`, `rowOverlap: false`, `broken 0` | **PASS** |
-| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | `btn 11px/28px`, `item 20px`, `rowOverlap: false`, `broken 0` | **PASS** |
+| `2560×1440` | `Builder` Ultrawide (`demo-builder-2560.png`) | `2560 / 2560` | `scrollH 1440`, Hero HP `34px`, Hero Gold `32px`, `broken 0` | **PASS** |
+| `1920×1080` | `Builder` FHD | `1920 / 1920` | `scrollH 1080`, Hero HP `34px`, Hero Gold `31.68px`, `broken 0` | **PASS** |
+| `1440×900` | `Builder` Desktop (`demo-builder-desktop.png`) | `1440 / 1440` | `scrollH 900`, `DOM 753`, Hero HP `25.92px`, Hero Gold `23.76px`, `5/5` Pillars, `32` Lock filter, `overlaps: 0`, `broken 0` | **PASS** |
+| `1280×800` | `Builder` Laptop | `1280 / 1280` | `scrollH 800`, Hero HP `24px`, Hero Gold `22px`, `broken 0` | **PASS** |
+| `768×1024` | `Builder` Tablet | `768 / 768` | Hero HP `24px`, Hero Gold `22px`, `broken 0` | **PASS** |
+| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | Hero HP `24px`, Hero Gold `22px`, `broken 0` | **PASS** |
 
 - **Console errors:** `0`
 - **Uncaught JS exceptions:** `0`

@@ -21,6 +21,6 @@
     }
   },
   "include": ["src"],
-  "exclude": ["src/builder/runBuilderTests.ts"],
+  "exclude": ["src/domain/__tests__/runDomainTests.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

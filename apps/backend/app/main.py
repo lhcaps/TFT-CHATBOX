@@ -41,7 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from app.routes import health, sessions, chat, search, ingest, patch_state, gpu_status, graph, watch  # noqa: E402, F401
+from app.presentation.routes import health, sessions, chat, search, ingest, patch_state, gpu_status, graph, watch  # noqa: E402, F401
 
 app.include_router(health.router, prefix="/api")
 app.include_router(gpu_status.router, prefix="/api")
