@@ -18,6 +18,7 @@ infra/.env
 .models/
 _bmad/
 _bmad-output/
+.planning/
 
 # Node
 node_modules/

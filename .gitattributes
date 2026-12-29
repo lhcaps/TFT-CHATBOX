@@ -5,3 +5,13 @@
 *.json text=auto
 *.yml text=auto
 *.yaml text=auto
+
+# Binary assets
+*.png binary
+*.webp binary
+
+# Generated datasets & lockfiles (keeps GitHub language stats & PR diffs clean)
+apps/frontend/public/data/*.json linguist-generated=true
+apps/backend/data/tft_set19_patch19_2b_data_pack.json linguist-generated=true
+tft_set17_patch17_1_data_pack.json linguist-generated=true
+**/package-lock.json linguist-generated=true

@@ -1,0 +1,32 @@
+# Keep AI coding/review context lean and well within Gemini Web's 1M token window.
+# Does NOT affect Vercel builds, Docker, or GitHub Actions CI.
+
+# Secrets & local runtime/tooling
+.env
+infra/.env
+.venv/
+node_modules/
+dist/
+build/
+.cache/
+.tmp/
+.tools/
+.models/
+_bmad/
+_bmad-output/
+
+# Legacy planning archive (preserved locally / in git history)
+.planning/
+
+# Large generated/static datasets (required by runtime/CI, noisy for AI code review)
+apps/frontend/public/data/*.json
+apps/backend/data/tft_set19_patch19_2b_data_pack.json
+tft_set17_patch17_1_data_pack.json
+deep-research-report.md
+
+# Lockfiles
+**/package-lock.json
+
+# Binary image assets
+apps/frontend/public/icons/
+docs/assets/*.png
