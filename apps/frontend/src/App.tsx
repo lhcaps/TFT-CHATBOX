@@ -10,6 +10,7 @@ import { ChatShell } from './presentation/shared/ChatShell';
 import { ModeTabs } from './presentation/shared/ModeTabs';
 import { BUILDER_STORAGE_KEY, type BuilderState } from './presentation/features/builder/SquadBuilder';
 import { buildBuilderIndex, findAutoHex, type HexUnit } from './domain/rules/boardRules';
+import { createCleanMatchState } from './domain/rules/econEngine';
 import { applyPositioningPreset } from './domain/rules/positioningEngine';
 import { decodeBoardHash } from './infrastructure/storage/boardCodec';
 import { SET19_META_COMP_DEFS } from './application/demoData';
@@ -32,7 +33,7 @@ function loadInitialLang(): UiLang {
 }
 
 function emptyBuilder(): BuilderState {
-  return { stage: 'stage2', level: 4, units: [], heldComponents: [], augments: [] };
+  return createCleanMatchState().builder;
 }
 
 function loadInitialBuilder(): BuilderState {
@@ -40,24 +41,29 @@ function loadInitialBuilder(): BuilderState {
   try {
     const raw = window.localStorage.getItem(BUILDER_STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as BuilderState;
+      const parsed = JSON.parse(raw) as Partial<BuilderState>;
       if (parsed && Array.isArray(parsed.units) && typeof parsed.level === 'number') {
+        const clean = emptyBuilder();
         return {
-          stage: parsed.stage ?? 'stage2',
-          level: parsed.level,
+          stage:
+            parsed.stage === 'stage2' || parsed.stage === 'stage3' || parsed.stage === 'stage4' || parsed.stage === 'stage5'
+              ? parsed.stage
+              : clean.stage,
+          level: Math.max(3, Math.min(10, Math.floor(parsed.level))),
           units: parsed.units,
-          bench: Array.isArray(parsed.bench) ? parsed.bench : undefined,
+          bench: Array.isArray(parsed.bench) ? parsed.bench : clean.bench,
           heldComponents: Array.isArray(parsed.heldComponents) ? parsed.heldComponents : [],
-          completedItemBag: Array.isArray(parsed.completedItemBag) ? parsed.completedItemBag : undefined,
+          completedItemBag: Array.isArray(parsed.completedItemBag) ? parsed.completedItemBag : [],
           augments: Array.isArray(parsed.augments) ? parsed.augments : [],
           unlockedUnitIds: Array.isArray(parsed.unlockedUnitIds) ? parsed.unlockedUnitIds : [],
-          encounterId: parsed.encounterId,
-          manualExtraSlots: typeof parsed.manualExtraSlots === 'number' ? parsed.manualExtraSlots : 0,
+          encounterId: parsed.encounterId ?? 'standard',
+          golemEmblems: Array.isArray(parsed.golemEmblems) ? parsed.golemEmblems.slice(0, 3) : [],
+          manualExtraSlots: typeof parsed.manualExtraSlots === 'number' ? Math.max(0, Math.min(3, parsed.manualExtraSlots)) : 0,
         };
       }
     }
   } catch {
-    // ignore
+    // Corrupted JSON falls back cleanly to 0g clean slate
   }
   return emptyBuilder();
 }

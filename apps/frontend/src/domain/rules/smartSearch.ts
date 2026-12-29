@@ -86,14 +86,47 @@ export interface SearchableFields {
   keywords?: string[];
 }
 
-export function smartSearch<T>(
-  rawQuery: string,
+export interface PreIndexedItem<T> {
+  item: T;
+  id: string;
+  normNames: string[];
+  hay: string;
+  hayTokens: string[];
+  firstLen: number;
+}
+
+export function createSearchIndex<T>(
   items: T[],
   getFields: (item: T) => SearchableFields,
+): Array<PreIndexedItem<T>> {
+  const out: Array<PreIndexedItem<T>> = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const fields = getFields(item);
+    if (seen.has(fields.id)) continue;
+    seen.add(fields.id);
+    const normNames = fields.names.map(normalizeSearchText).filter(Boolean);
+    const normKeywords = (fields.keywords ?? []).map(normalizeSearchText).filter(Boolean);
+    const hay = [...normNames, ...normKeywords].join(' ');
+    out.push({
+      item,
+      id: fields.id,
+      normNames,
+      hay,
+      hayTokens: hay.split(' ').filter(Boolean),
+      firstLen: normNames[0]?.length ?? 99,
+    });
+  }
+  return out;
+}
+
+export function searchIndexed<T>(
+  rawQuery: string,
+  indexed: Array<PreIndexedItem<T>>,
   limit = 60,
 ): T[] {
   const q = normalizeSearchText(rawQuery);
-  if (!q) return items.slice(0, limit);
+  if (!q) return indexed.slice(0, limit).map((e) => e.item);
 
   const qTokens = q.split(' ').filter((t) => t.length > 0);
   const aliasTargets: string[] = [];
@@ -104,37 +137,20 @@ export function smartSearch<T>(
   }
 
   const scored: Array<{ item: T; score: number; len: number; id: string }> = [];
-  const seen = new Set<string>();
 
-  for (const item of items) {
-    const fields = getFields(item);
-    if (seen.has(fields.id)) continue;
-
-    const normNames = fields.names.map(normalizeSearchText).filter(Boolean);
-    const normKeywords = (fields.keywords ?? []).map(normalizeSearchText).filter(Boolean);
-    const hay = [...normNames, ...normKeywords].join(' ');
-    const hayTokens = hay.split(' ').filter(Boolean);
-
+  for (const entry of indexed) {
+    const { normNames, hay, hayTokens, item, id, firstLen } = entry;
     let bestScore = 0;
 
-    // 1. Exact
     if (normNames.some((n) => n === q)) {
       bestScore = 100;
-    }
-    // 2. Prefix
-    else if (normNames.some((n) => n.startsWith(q))) {
+    } else if (normNames.some((n) => n.startsWith(q))) {
       bestScore = 85;
-    }
-    // 3. Alias match
-    else if (aliasTargets.length > 0 && aliasTargets.some((t) => hay.includes(t))) {
+    } else if (aliasTargets.length > 0 && aliasTargets.some((t) => hay.includes(t))) {
       bestScore = 75;
-    }
-    // 4. Unordered token-AND substring match
-    else if (qTokens.every((qt) => hay.includes(qt))) {
+    } else if (qTokens.every((qt) => hay.includes(qt))) {
       bestScore = normNames.some((n) => qTokens.every((qt) => n.includes(qt))) ? 68 : 62;
-    }
-    // 5. Damerau-Levenshtein typo tolerance per token
-    else {
+    } else {
       let totalDist = 0;
       let allMatched = true;
       for (const qt of qTokens) {
@@ -164,16 +180,20 @@ export function smartSearch<T>(
     }
 
     if (bestScore > 0) {
-      seen.add(fields.id);
-      scored.push({
-        item,
-        score: bestScore,
-        len: normNames[0]?.length ?? 99,
-        id: fields.id,
-      });
+      scored.push({ item, score: bestScore, len: firstLen, id });
     }
   }
 
   scored.sort((a, b) => b.score - a.score || a.len - b.len || a.id.localeCompare(b.id));
   return scored.slice(0, limit).map((s) => s.item);
+}
+
+export function smartSearch<T>(
+  rawQuery: string,
+  items: T[],
+  getFields: (item: T) => SearchableFields,
+  limit = 60,
+): T[] {
+  if (!normalizeSearchText(rawQuery)) return items.slice(0, limit);
+  return searchIndexed(rawQuery, createSearchIndex(items, getFields), limit);
 }

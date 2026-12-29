@@ -237,11 +237,57 @@ export function canEquipItem(
   return { ok: true };
 }
 
+export function equipOrCombineItemOnUnit(
+  unit: Set19ChampionFull,
+  existingItemIds: string[],
+  incomingItemId: string,
+  index: BuilderIndex,
+):
+  | { ok: true; nextItemIds: string[]; combinedItem: Set19ItemFull | null }
+  | { ok: false; reasonVi: string; reasonEn: string } {
+  const incoming = index.itemsById.get(incomingItemId);
+  if (!incoming) {
+    return {
+      ok: false,
+      reasonVi: 'Không tìm thấy trang bị.',
+      reasonEn: 'Item not found.',
+    };
+  }
+
+  // Auto-combine when dragging/arming a component onto a unit already holding a loose component
+  if (incoming.tier === 'component') {
+    const looseIdx = existingItemIds.findIndex((iid) => index.itemsById.get(iid)?.tier === 'component');
+    if (looseIdx >= 0) {
+      const looseId = existingItemIds[looseIdx];
+      let combined: Set19ItemFull | undefined = index.componentPairMap.get(makePairKey(looseId, incomingItemId));
+      if (!combined && (looseId === 'spatula' || looseId === 'frying_pan' || incomingItemId === 'spatula' || incomingItemId === 'frying_pan')) {
+        const pairKey = makePairKey(looseId, incomingItemId);
+        combined = index.emblems.find(
+          (em) => em.componentIds.length === 2 && makePairKey(em.componentIds[0], em.componentIds[1]) === pairKey,
+        );
+      }
+      if (combined) {
+        const others = existingItemIds.filter((_, i) => i !== looseIdx);
+        const check = canEquipItem(unit, combined, others, index);
+        if (!check.ok) return check;
+        const nextItemIds = [...existingItemIds];
+        nextItemIds[looseIdx] = combined.id;
+        return { ok: true, nextItemIds, combinedItem: combined };
+      }
+    }
+  }
+
+  const check = canEquipItem(unit, incoming, existingItemIds, index);
+  if (!check.ok) return check;
+  return { ok: true, nextItemIds: [...existingItemIds, incomingItemId], combinedItem: null };
+}
+
 export function computeActiveTraits(
   units: HexUnit[],
   index: BuilderIndex,
   augmentIds: string[] = [],
   augClassMap?: Map<string, ClassifiedAugment>,
+  golemEmblems: string[] = [],
 ): ActiveTraitStatus[] {
   const seenUnits = new Set<string>();
   const traitCounts = new Map<string, number>();
@@ -283,6 +329,14 @@ export function computeActiveTraits(
       const tid = augClassMap.get(aid)?.grantsTraitId;
       if (!tid || seenAugTraits.has(tid) || emblemTraitsOnBoard.has(tid)) continue;
       seenAugTraits.add(tid);
+      traitCounts.set(tid, (traitCounts.get(tid) ?? 0) + 1);
+    }
+  }
+
+  // Trainer Golems (0..3 emblems carried by Golem - adds +1 trait without consuming board cap)
+  if (golemEmblems.length > 0) {
+    for (const tid of golemEmblems.slice(0, 3)) {
+      if (!index.traitsById.has(tid)) continue;
       traitCounts.set(tid, (traitCounts.get(tid) ?? 0) + 1);
     }
   }

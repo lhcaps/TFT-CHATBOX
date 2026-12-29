@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, RefreshCw, Send, X } from 'lucide-react';
+import { useDismissableLayer } from '../../shared/hooks/useDismissableLayer';
 import type { PositionAction } from '../../../domain/entities/chat';
 import type { ChallengerMetaSnapshot, UiLang } from '../../../domain/entities/tft';
 import type { UnlockEvalReport } from '../../../domain/entities/unlock';
@@ -95,7 +96,9 @@ export function BuilderCoachBubble({
   const [lastQuery, setLastQuery] = useState<{ text: string; imageBase64?: string } | null>(null);
   const [demoImageNotice, setDemoImageNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  useDismissableLayer({ open, onClose, contentRef: drawerRef });
 
   useEffect(() => {
     if (boardFingerprint !== seenFp) {
@@ -230,7 +233,9 @@ export function BuilderCoachBubble({
 
   return (
     <div
+      ref={drawerRef}
       role="dialog"
+      data-coach-drawer="true"
       aria-label={lang === 'vi' ? 'Coach Cao Thủ' : 'Challenger Coach'}
       className="fixed inset-x-2 bottom-2 max-h-[82dvh] sm:inset-x-auto sm:bottom-[calc(var(--dock-h)+14px)] sm:right-4 sm:w-[clamp(330px,26vw,440px)] sm:h-[min(520px,calc(100dvh-var(--dock-h)-110px))] z-50 flex flex-col rounded-xl border border-border-strong bg-sidebar overflow-hidden shadow-2xl"
     >

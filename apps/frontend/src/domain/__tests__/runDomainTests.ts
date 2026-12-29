@@ -23,6 +23,7 @@ import {
   buildBuilderIndex,
   canEquipItem,
   computeActiveTraits,
+  equipOrCombineItemOnUnit,
   scanBoardUtility,
 } from '../rules/boardRules';
 import {
@@ -30,8 +31,10 @@ import {
   applyMagneticRemover,
   applyReforgerItem,
   getAnvilPool,
+  getReforgeCandidates,
 } from '../rules/consumablesEngine';
-import { smartSearch } from '../rules/smartSearch';
+import { createSearchIndex, searchIndexed, smartSearch } from '../rules/smartSearch';
+import { ENCOUNTERS, getAutoAugmentTier, getEncounterMeta } from '../rules/encounterEngine';
 import { TFT_ENCYCLOPEDIA, getContextualRuleForSpot, searchEncyclopedia } from '../rules/tftEncyclopedia';
 import {
   applyNonPvpRound,
@@ -42,6 +45,7 @@ import {
   calcNextRoundIncome,
   calcStreakGold,
   calcXpGoldToTargetLevel,
+  createCleanMatchState,
   createInitialMatchState,
   evaluateEconVerdict,
 } from '../rules/econEngine';
@@ -161,7 +165,7 @@ test('econEngine loss damage, lives left, XP curve, and round progression', () =
   assert.equal(calcLossDamage(5, 4), 16);
   assert.equal(calcXpGoldToTargetLevel(6, 0, 8), 36 + 48);
 
-  const s0 = createInitialMatchState();
+  const s0 = { ...createInitialMatchState(), gold: 10 };
   const r1 = applyRoundOutcome(s0, 'loss', 6, 5, 4, 'test');
   assert.equal(r1.nextState.stage, 2);
   assert.equal(r1.nextState.round, 2);
@@ -470,7 +474,7 @@ test('tftEncyclopedia has 9 chapters, 30g rule search, and <30 HP survival trigg
 });
 
 test('Story 32: encounters, 3-augment advisor on Scuttle Puddle, extra team slots, spatula & flex partners', () => {
-  assert.equal(ENCOUNTERS.length, 6);
+  assert.equal(ENCOUNTERS.length, 17);
   assert.equal(getEncounterMeta('scuttle_puddle').pveBonusGold, 8);
 
   const cursedExtra = calcAutoExtraTeamSlots([], [], ['cursed_crown'], index);
@@ -549,6 +553,94 @@ test('Story 32: encounters, 3-augment advisor on Scuttle Puddle, extra team slot
   const flex = findChallengerFlexPartners(board, fakeMeta, index, 'vi', 2);
   assert.equal(flex.length, 1);
   assert.equal(flex[0].unit.id, 'malzahar');
+});
+
+test('Story 34: true 0g reset, 16+ encounters, Golem emblems, Gold Sub, Prismatic Prelude & Radiant 40 HP', () => {
+  const clean = createCleanMatchState();
+  assert.equal(clean.match.gold, 0);
+  assert.equal(clean.match.hp, 100);
+  assert.equal(clean.match.stage, 2);
+  assert.equal(clean.match.round, 1);
+  assert.equal(clean.builder.level, 3);
+  assert.equal(clean.builder.units.length, 0);
+  assert.equal(clean.builder.encounterId, 'standard');
+  assert.equal(clean.builder.golemEmblems?.length, 0);
+  assert.equal(clean.builder.manualExtraSlots, 0);
+
+  // 16 opening encounters + standard = 17 entries
+  assert.ok(ENCOUNTERS.length >= 17, `Expected >=17 encounters, got ${ENCOUNTERS.length}`);
+  assert.equal(getEncounterMeta('crab_rave').pveBonusGold, 10);
+  assert.ok(getEncounterMeta('crab_rave').stage57WarningVi);
+  assert.equal(getAutoAugmentTier('prismatic_prelude', 2), 'Prismatic');
+  assert.equal(getAutoAugmentTier('prismatic_prelude', 3), null);
+  assert.equal(getAutoAugmentTier('prismatic_finale', 4), 'Prismatic');
+  assert.equal(getAutoAugmentTier('golden_gala', 3), 'Gold');
+  assert.equal(getEncounterMeta('radiant_blessing').hpMilestone, 40);
+
+  // Gold Subscription grants +4g extra at stage start (X-7 -> (X+1)-1)
+  const beforeGoldSub = { ...clean.match, stage: 2, round: 7, gold: 20, streak: 0, encounterId: 'gold_subscription' as const };
+  const afterGoldSub = applyNonPvpRound(beforeGoldSub, 'pve', 5, 4, 'gold_subscription', 'pve');
+  assert.equal(afterGoldSub.nextState.stage, 3);
+  assert.equal(afterGoldSub.nextState.round, 1);
+  assert.equal(afterGoldSub.goldGained, 5 + 2 + 0 + 4);
+
+  // Trainer Golems adds +1 trait per emblem without adding any board unit
+  const kda = index.traitsById.get('k_da');
+  const rock = index.traitsById.get('rock');
+  assert.ok(kda && rock);
+  const gTraits = computeActiveTraits([], index, [], augClassMap, [kda.id, rock.id]);
+  assert.equal(gTraits.find((t) => t.trait.id === kda.id)?.count, 1);
+  assert.equal(gTraits.find((t) => t.trait.id === rock.id)?.count, 1);
+
+  // Hash round-trip preserves new encounter & golemEmblems; malformed hash returns null
+  const hash = encodeBoardHash({
+    ...clean.builder,
+    encounterId: 'trainer_golems',
+    golemEmblems: [kda.id, rock.id],
+  });
+  const dec = decodeBoardHash(hash, index);
+  assert.equal(dec?.encounterId, 'trainer_golems');
+  assert.deepEqual(dec?.golemEmblems, [kda.id, rock.id]);
+  assert.equal(decodeBoardHash('#b=!!!corrupted!!!', index), null);
+});
+
+test('Story 34: auto-combine component, Unique/Reforge guard, pre-indexed search & accurate Unlock badge count', () => {
+  const annie = index.unitsById.get('annie')!;
+  // Tear + Rod -> Archangel's Staff (or exact Set 19 combined item)
+  const combinedRes = equipOrCombineItemOnUnit(annie, ['tear_of_the_goddess'], 'needlessly_large_rod', index);
+  assert.equal(combinedRes.ok, true);
+  if (combinedRes.ok) {
+    assert.ok(combinedRes.combinedItem !== null);
+    assert.equal(combinedRes.nextItemIds.length, 1);
+    assert.equal(combinedRes.nextItemIds[0], combinedRes.combinedItem!.id);
+  }
+
+  // Unique guard blocks combining into duplicate Sunfire Cape
+  const dupUnique = equipOrCombineItemOnUnit(annie, ['sunfire_cape', 'chain_vest'], 'giant_s_belt', index);
+  assert.equal(dupUnique.ok, false);
+
+  // Reforger excludes conflicting Unique items (including Radiant variant)
+  const refCands = getReforgeCandidates('warmog_s_armor', index, annie, ['sunfire_cape']);
+  assert.ok(!refCands.some((c) => c.id === 'sunfire_cape' || c.id === 'radiant_sunfire_cape'));
+
+  // Pre-indexed smartSearch returns identical fast results
+  const idxChamps = createSearchIndex(fullData.champions, (c) => ({ id: c.id, names: [c.displayName, c.viName] }));
+  assert.equal(searchIndexed('malzaha', idxChamps, 3)[0]?.id, 'malzahar');
+  assert.equal(searchIndexed('báron', idxChamps, 3)[0]?.id, 'baron_nashor');
+
+  // Empty board -> Unlock badge count MUST be 0 (not polluted by passive/unrelated units)
+  const emptyUnlocks = evaluateAllUnlocks({
+    units: [],
+    bench: createEmptyBench(),
+    level: 3,
+    match: createCleanMatchState().match,
+    activeTraits: [],
+    unlockedUnitIds: [],
+    index,
+    lang: 'vi',
+  });
+  assert.equal(emptyUnlocks.badgeCount, 0);
+  assert.equal(emptyUnlocks.activeList.length, 0);
 });
 
 console.log(`\nALL ${passed} DOMAIN & ARCHITECTURE BOUNDARY TESTS PASSED.`);

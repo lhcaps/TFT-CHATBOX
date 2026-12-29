@@ -915,9 +915,10 @@ export function matchPlaybooks(
   units: HexUnit[],
   heldComponents: string[],
   index: BuilderIndex,
+  golemEmblems: string[] = [],
 ): MatchedPlaybook[] {
   const boardIds = new Set(units.map((u) => u.unitId));
-  const boardTraitIds = new Set<string>();
+  const boardTraitIds = new Set<string>(golemEmblems.filter((tid) => index.traitsById.has(tid)));
   const boardItems = new Set<string>();
 
   for (const hex of units) {

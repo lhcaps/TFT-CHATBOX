@@ -30,6 +30,8 @@ interface BenchBarProps {
     benchIdx: number,
     data: {
       unitId?: string;
+      itemId?: string;
+      shelfComponent?: { compId: string; shelfIdx: number };
       fromBoard?: string;
       fromBench?: number;
       consumable?: ConsumableKind;
@@ -38,6 +40,7 @@ interface BenchBarProps {
   ) => void;
   onSellDrop: (data: { fromBoard?: string; fromBench?: number }) => void;
   onClickBenchSlot: (benchIdx: number) => void;
+  onRightClickBenchSlot?: (benchIdx: number) => void;
   onUnequipBenchItem?: (benchIdx: number, itemIdx: number) => void;
   onHoverBenchSlot?: (benchIdx: number | null) => void;
   onMerge: (candidate: MergeCandidate) => void;
@@ -63,6 +66,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget,
   onDrop,
   onClick,
+  onRightClick,
   onHover,
   onUnequipItem,
 }: {
@@ -77,6 +81,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget: boolean;
   onDrop: (idx: number, e: React.DragEvent) => void;
   onClick: (idx: number) => void;
+  onRightClick?: (idx: number) => void;
   onHover?: (idx: number | null) => void;
   onUnequipItem?: (benchIdx: number, itemIdx: number) => void;
 }) {
@@ -91,6 +96,12 @@ const BenchSlot = memo(function BenchSlot({
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => onDrop(idx, e)}
       onClick={() => onClick(idx)}
+      onContextMenu={(e) => {
+        if (slot && onRightClick) {
+          e.preventDefault();
+          onRightClick(idx);
+        }
+      }}
       onMouseEnter={() => onHover?.(slot ? idx : null)}
       onMouseLeave={() => onHover?.(null)}
       data-bench-slot={idx}
@@ -203,6 +214,7 @@ export function BenchBar({
   onDropToBench,
   onSellDrop,
   onClickBenchSlot,
+  onRightClickBenchSlot,
   onUnequipBenchItem,
   onHoverBenchSlot,
   onMerge,
@@ -212,6 +224,16 @@ export function BenchBar({
 
   const handleDropSlot = (idx: number, e: React.DragEvent) => {
     e.preventDefault();
+    const shelfRaw = e.dataTransfer.getData('application/x-tft-shelf-component');
+    if (shelfRaw) {
+      try {
+        const parsed = JSON.parse(shelfRaw) as { compId: string; shelfIdx: number };
+        onDropToBench(idx, { shelfComponent: parsed });
+        return;
+      } catch {
+        // ignore
+      }
+    }
     const itemMoveRaw = e.dataTransfer.getData('hexline/item-move');
     if (itemMoveRaw) {
       try {
@@ -221,6 +243,11 @@ export function BenchBar({
       } catch {
         // ignore
       }
+    }
+    const itemId = e.dataTransfer.getData('application/x-tft-item');
+    if (itemId) {
+      onDropToBench(idx, { itemId });
+      return;
     }
     const consumable = e.dataTransfer.getData('application/x-tft-consumable') as ConsumableKind | '';
     const fromBoard = e.dataTransfer.getData('application/x-hex-move');
@@ -261,6 +288,7 @@ export function BenchBar({
             isConsumableTarget={Boolean(armedConsumable && slot && armedConsumable !== 'anvil')}
             onDrop={handleDropSlot}
             onClick={onClickBenchSlot}
+            onRightClick={onRightClickBenchSlot}
             onHover={onHoverBenchSlot}
             onUnequipItem={onUnequipBenchItem}
           />

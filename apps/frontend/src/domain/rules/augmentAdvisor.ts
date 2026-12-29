@@ -14,6 +14,7 @@ export interface AugmentSpotContext {
   hp: number;
   gold: number;
   encounterId?: EncounterId;
+  golemEmblems?: string[];
   units: HexUnit[];
   activeTraits: ActiveTraitStatus[];
   pickedAugmentIds: string[];
@@ -54,7 +55,7 @@ export function scoreAugmentForSpot(aug: Set19AugmentFull, ctx: AugmentSpotConte
 
   // Stage timing
   if (ctx.stage <= 2) {
-    if (isEcon && enc.id !== 'scuttle_puddle') {
+    if (isEcon && !enc.econAugPenalty) {
       score += 14;
       reasonsVi.push('kinh tế 2-1 mở đường lên 8/9');
       reasonsEn.push('strong 2-1 econ tempo');
@@ -94,8 +95,16 @@ export function scoreAugmentForSpot(aug: Set19AugmentFull, ctx: AugmentSpotConte
     reasonsVi.push(`rất hợp ${enc.shortVi}`);
     reasonsEn.push(`strong in ${enc.shortEn}`);
   }
-  if (enc.id === 'prismatic_party' && aug.tier === 'Prismatic') {
+  if (enc.autoAugmentTierByStage?.[Math.min(4, Math.max(2, ctx.stage))] === aug.tier) {
     score += 8;
+  }
+
+  // Trainer Golems emblem synergy boost
+  if (ctx.golemEmblems && ctx.golemEmblems.length > 0 && cls?.grantsTraitId && ctx.golemEmblems.includes(cls.grantsTraitId)) {
+    score += 12;
+    const tName = ctx.index.traitsById.get(cls.grantsTraitId)?.viName ?? cls.grantsTraitId;
+    reasonsVi.push(`cộng hưởng Ấn Golem ${tName}`);
+    reasonsEn.push(`stacks with Golem ${tName} emblem`);
   }
 
   // 3-augment Econ/Combat balance

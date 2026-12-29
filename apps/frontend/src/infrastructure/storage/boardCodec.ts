@@ -2,15 +2,7 @@
 
 import type { BenchUnit, BuilderIndex, BuilderSnapshot, HexUnit, StageKey } from '../../domain/entities/builder';
 import type { EncounterId } from '../../domain/entities/encounter';
-
-const VALID_ENCOUNTERS = new Set<EncounterId>([
-  'standard',
-  'scuttle_puddle',
-  'prismatic_party',
-  'artifact_anvil',
-  'spatula_start',
-  'three_cost_start',
-]);
+import { VALID_ENCOUNTER_IDS } from '../../domain/rules/encounterEngine';
 
 export function encodeBoardHash(snap: BuilderSnapshot): string {
   const compact: {
@@ -23,6 +15,7 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
     g?: string[];
     ul?: string[];
     e?: EncounterId;
+    ge?: string[];
     x?: number;
   } = {
     s: snap.stage,
@@ -48,6 +41,9 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
   }
   if (snap.encounterId && snap.encounterId !== 'standard') {
     compact.e = snap.encounterId;
+  }
+  if (snap.golemEmblems && snap.golemEmblems.length > 0) {
+    compact.ge = snap.golemEmblems.slice(0, 3);
   }
   if (snap.manualExtraSlots && snap.manualExtraSlots > 0) {
     compact.x = Math.min(3, snap.manualExtraSlots);
@@ -77,6 +73,7 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       g?: string[];
       ul?: string[];
       e?: string;
+      ge?: string[];
       x?: number;
     };
     const stage: StageKey =
@@ -106,7 +103,10 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       .filter((uid) => Boolean(index.unitsById.get(uid)?.unlock))
       .slice(0, 32);
     const encounterId: EncounterId =
-      raw.e && VALID_ENCOUNTERS.has(raw.e as EncounterId) ? (raw.e as EncounterId) : 'standard';
+      raw.e && VALID_ENCOUNTER_IDS.has(raw.e as EncounterId) ? (raw.e as EncounterId) : 'standard';
+    const golemEmblems = (Array.isArray(raw.ge) ? raw.ge : [])
+      .filter((tid) => index.traitsById.has(tid))
+      .slice(0, 3);
     const manualExtraSlots = Math.max(0, Math.min(3, Number(raw.x) || 0));
     let bench: Array<BenchUnit | null> | undefined = undefined;
     if (Array.isArray(raw.b) && raw.b.length > 0) {
@@ -131,6 +131,7 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       ...(bench ? { bench } : {}),
       ...(unlockedUnitIds.length > 0 ? { unlockedUnitIds } : {}),
       ...(encounterId !== 'standard' ? { encounterId } : {}),
+      ...(golemEmblems.length > 0 ? { golemEmblems } : {}),
       ...(manualExtraSlots > 0 ? { manualExtraSlots } : {}),
     };
   } catch {

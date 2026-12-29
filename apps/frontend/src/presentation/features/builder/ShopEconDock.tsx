@@ -5,8 +5,10 @@ import type { BuilderDensity, BuilderIndex } from '../../../domain/rules/boardRu
 import { XP_TO_NEXT, type EconReport, type MatchState } from '../../../domain/rules/econEngine';
 import { SHOP_ODDS } from '../../../domain/rules/rollOddsEngine';
 import type { MatchedPlaybook, Set19Playbook } from '../../../domain/rules/set19Playbooks';
-import { smartSearch } from '../../../domain/rules/smartSearch';
+import { createSearchIndex, searchIndexed } from '../../../domain/rules/smartSearch';
 import type { UnlockProgressInfo } from '../../../domain/entities/unlock';
+import { Input } from '../../shared/ui/input';
+import { TabsList, TabsTrigger } from '../../shared/ui/tabs';
 
 type DockTab = 'units' | 'items' | 'augments' | 'comps';
 type ItemSubTab = 'standard' | 'emblem' | 'artifact' | 'radiant';
@@ -192,61 +194,78 @@ export function ShopEconDock({
   const streakLabel =
     match.streak > 0 ? `W${match.streak}` : match.streak < 0 ? `L${Math.abs(match.streak)}` : '0';
 
-  const filteredUnits = useMemo(() => {
-    if (activeTab !== 'units') return [];
-    let pool = index.data.champions;
-    if (costFilter === 'unlock') pool = pool.filter((c) => Boolean(c.unlock));
-    else if (costFilter !== 'all') pool = pool.filter((c) => String(c.cost) === costFilter);
-    if (traitFilter) {
-      const tr = index.traitsById.get(traitFilter);
-      if (tr) pool = pool.filter((c) => c.traits.includes(tr.name));
-    }
-    return smartSearch(
-      search,
-      pool,
-      (c) => ({ id: c.id, names: [c.displayName, c.viName, c.name], keywords: [...c.traits, ...c.viTraits] }),
-      94,
-    );
-  }, [activeTab, index, costFilter, traitFilter, search]);
-
-  const filteredItems = useMemo(() => {
-    if (activeTab !== 'items') return [];
-    let pool: Set19ItemFull[];
-    if (activeItemSub === 'emblem') pool = index.emblems;
-    else if (activeItemSub === 'artifact') pool = index.artifacts;
-    else if (activeItemSub === 'radiant') pool = index.radiants;
-    else pool = [...index.components, ...index.standardItems];
-    return smartSearch(
-      search,
-      pool,
-      (it) => ({ id: it.id, names: [it.name, it.viName], keywords: [it.tier, it.category] }),
-      80,
-    );
-  }, [activeTab, activeItemSub, index, search]);
-
-  const filteredAugments = useMemo(() => {
-    if (activeTab !== 'augments') return [];
-    return smartSearch(
-      search,
-      index.data.augments,
-      (a) => ({
+  // Pre-normalized search indexes built ONCE per dataset load (< 1ms per keystroke)
+  const unitSearchIndex = useMemo(
+    () =>
+      createSearchIndex(index.data.champions, (c) => ({
+        id: c.id,
+        names: [c.displayName, c.viName, c.name],
+        keywords: [...c.traits, ...c.viTraits],
+      })),
+    [index.data.champions],
+  );
+  const itemSearchIndex = useMemo(
+    () =>
+      createSearchIndex(index.data.items, (it) => ({
+        id: it.id,
+        names: [it.name, it.viName],
+        keywords: [it.tier, it.category],
+      })),
+    [index.data.items],
+  );
+  const augSearchIndex = useMemo(
+    () =>
+      createSearchIndex(index.data.augments, (a) => ({
         id: a.id,
         names: [a.name, a.viName],
         keywords: [a.tier, a.isPrismaticTour ? 'prismatic tour' : '', a.isHero ? 'hero' : ''],
-      }),
-      36,
-    );
-  }, [activeTab, index.data.augments, search]);
+      })),
+    [index.data.augments],
+  );
+  const playbookSearchIndex = useMemo(
+    () =>
+      createSearchIndex(allPlaybooks, (pb) => ({
+        id: pb.id,
+        names: [pb.nameEn, pb.nameVi],
+        keywords: pb.coreTraits,
+      })),
+    [allPlaybooks],
+  );
+
+  const filteredUnits = useMemo(() => {
+    if (activeTab !== 'units') return [];
+    let pool = unitSearchIndex;
+    if (costFilter === 'unlock') pool = pool.filter((e) => Boolean(e.item.unlock));
+    else if (costFilter !== 'all') pool = pool.filter((e) => String(e.item.cost) === costFilter);
+    if (traitFilter) {
+      const tr = index.traitsById.get(traitFilter);
+      if (tr) pool = pool.filter((e) => e.item.traits.includes(tr.name));
+    }
+    return searchIndexed(search, pool, 94);
+  }, [activeTab, unitSearchIndex, index.traitsById, costFilter, traitFilter, search]);
+
+  const filteredItems = useMemo(() => {
+    if (activeTab !== 'items') return [];
+    let pool = itemSearchIndex;
+    if (activeItemSub === 'emblem') pool = pool.filter((e) => e.item.tier === 'emblem');
+    else if (activeItemSub === 'artifact') pool = pool.filter((e) => e.item.tier === 'artifact');
+    else if (activeItemSub === 'radiant') pool = pool.filter((e) => e.item.tier === 'radiant');
+    else {
+      const stdIds = new Set([...index.components, ...index.standardItems].map((i) => i.id));
+      pool = pool.filter((e) => stdIds.has(e.id));
+    }
+    return searchIndexed(search, pool, 80);
+  }, [activeTab, activeItemSub, itemSearchIndex, index.components, index.standardItems, search]);
+
+  const filteredAugments = useMemo(() => {
+    if (activeTab !== 'augments') return [];
+    return searchIndexed(search, augSearchIndex, 36);
+  }, [activeTab, augSearchIndex, search]);
 
   const filteredPlaybooks = useMemo(() => {
     if (activeTab !== 'comps') return [];
-    return smartSearch(
-      search,
-      allPlaybooks,
-      (pb) => ({ id: pb.id, names: [pb.nameEn, pb.nameVi], keywords: pb.coreTraits }),
-      12,
-    );
-  }, [activeTab, allPlaybooks, search]);
+    return searchIndexed(search, playbookSearchIndex, allPlaybooks.length);
+  }, [activeTab, playbookSearchIndex, allPlaybooks.length, search]);
 
   const utilSet = new Set(utilityHighlightIds);
 
@@ -422,39 +441,34 @@ export function ShopEconDock({
         {/* Right Tabbed Shelf (ONLY active tab mounted -> holds < 1,000 DOM nodes!) */}
         <div className="flex flex-col gap-1.5 min-w-0 min-h-0">
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5">
-            <div className="inline-flex rounded border border-border bg-canvas p-0.5">
+            <TabsList>
               {(
                 [
                   { id: 'units', label: lang === 'vi' ? 'Tướng 94' : 'Units 94' },
                   { id: 'items', label: density === 'pro' ? (lang === 'vi' ? 'Trang Bị 158' : 'Items 158') : (lang === 'vi' ? 'Trang Bị' : 'Items') },
                   ...(density === 'pro' ? [{ id: 'augments' as DockTab, label: lang === 'vi' ? 'Lõi 391' : 'Augs 391' }] : []),
-                  { id: 'comps', label: lang === 'vi' ? 'Đội Hình 10' : 'Comps 10' },
+                  { id: 'comps', label: lang === 'vi' ? `Đội Hình ${allPlaybooks.length}` : `Comps ${allPlaybooks.length}` },
                 ] as Array<{ id: DockTab; label: string }>
               ).map((t) => (
-                <button
+                <TabsTrigger
                   key={t.id}
-                  type="button"
+                  active={activeTab === t.id}
                   onClick={() => setTab(t.id)}
-                  className={`ui-btn px-2.5 rounded font-mono cursor-pointer whitespace-nowrap ${
-                    activeTab === t.id
-                      ? 'bg-amber-soft text-amber-accent font-semibold'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
                 >
                   {t.label}
-                </button>
+                </TabsTrigger>
               ))}
-            </div>
+            </TabsList>
 
             <div className="flex items-center gap-1.5 flex-1 justify-end min-w-[160px]">
               <div className="relative flex-1 max-w-[270px]">
-                <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
-                <input
+                <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
+                <Input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={lang === 'vi' ? 'Tìm tướng / trang bị...' : 'Search units / items...'}
-                  className="w-full h-[var(--ui-btn-h)] pl-8 pr-2 rounded border border-border bg-canvas ui-text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-amber-border"
+                  className="pl-8"
                 />
               </div>
               {activeTab === 'units' && (
@@ -542,7 +556,7 @@ export function ShopEconDock({
           )}
 
           {/* Active shelf body scrolls cleanly inside pinned dock */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+          <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 dark-scroll">
             {activeTab === 'units' && (
               <div className="tray-unit-grid" data-unit-tray-count={filteredUnits.length}>
                 {filteredUnits.map((u) => (

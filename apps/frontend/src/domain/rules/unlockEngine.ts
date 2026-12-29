@@ -356,10 +356,10 @@ export function evaluateAllUnlocks(params: EvaluateUnlocksParams): UnlockEvalRep
     };
     byUnitId.set(unit.id, info);
 
-    // Active panel relevance: placed on board/bench, catalyst placed, manually toggled, or ready/in_progress
+    // Active panel relevance: ONLY locked/in-progress/unlocked units & catalysts actually on Board + Bench
     const onRoster = boardIdSet.has(unit.id) || benchIdSet.has(unit.id);
-    const hasCat = catalystIds.some((cid) => boardIdSet.has(cid));
-    if (onRoster || hasCat || isManual || status === 'ready' || status === 'in_progress') {
+    const hasCat = catalystIds.some((cid) => boardIdSet.has(cid) || benchIdSet.has(cid));
+    if (onRoster || hasCat || isManual) {
       activeList.push(info);
     }
   }
@@ -386,7 +386,11 @@ export function evaluateAllUnlocks(params: EvaluateUnlocksParams): UnlockEvalRep
     }
   }
 
-  const badgeCount = activeList.filter((x) => x.status !== 'unlocked').length;
+  const badgeCount = activeList.filter((x) => {
+    const onRoster = boardIdSet.has(x.unit.id) || benchIdSet.has(x.unit.id);
+    const hasCat = x.catalystIds.some((cid) => boardIdSet.has(cid) || benchIdSet.has(cid));
+    return (onRoster || hasCat) && (x.status === 'locked' || x.status === 'in_progress');
+  }).length;
 
   return {
     byUnitId,

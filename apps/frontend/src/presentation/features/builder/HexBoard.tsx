@@ -1,6 +1,6 @@
-import React, { memo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { memo, useEffect, useState } from 'react';
 import { ArrowRightLeft, BookOpen, CheckCircle2, Dices, Lock, LockOpen, Plus, Sparkles, X } from 'lucide-react';
+import { Popover } from '../../shared/ui/popover';
 import type { UiLang } from '../../../domain/entities/tft';
 import type { CatalystStatusInfo, UnlockProgressInfo } from '../../../domain/entities/unlock';
 import { computeUnitEffectiveStats, type ClassifiedAugment } from '../../../domain/rules/augmentClassifier';
@@ -40,11 +40,14 @@ interface HexBoardProps {
   lang: UiLang;
   armedItemId: string | null;
   armedConsumable: ConsumableKind | null;
+  dismissEpoch?: number;
   onCancelArm: () => void;
   onDropUnit: (unitId: string, row: number, col: number) => void;
   onQuickAddUnit?: (unitId: string) => void;
   onToggleUnlocked?: (unitId: string) => void;
   onHoverHex?: (coord: { row: number; col: number } | null) => void;
+  onRightClickHex?: (row: number, col: number) => void;
+  onEquipShelfComponent?: (row: number, col: number, compId: string, shelfIdx: number) => void;
   onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onMoveBenchToHex?: (benchIdx: number, row: number, col: number) => void;
   onMoveEquippedItem: (payload: ItemMovePayload, toRow: number, toCol: number) => void;
@@ -97,6 +100,7 @@ interface HexCellProps {
   onCycleStar: (row: number, col: number) => void;
   onUnequipItem: (row: number, col: number, itemIdx: number) => void;
   onHoverHex?: (coord: { row: number; col: number } | null) => void;
+  onRightClick?: (row: number, col: number) => void;
   onRemove: (row: number, col: number) => void;
 }
 
@@ -119,6 +123,7 @@ const HexCell = memo(function HexCell({
   onCycleStar,
   onUnequipItem,
   onHoverHex,
+  onRightClick,
   onRemove,
 }: HexCellProps) {
   const unit = placed ? index.unitsById.get(placed.unitId) : null;
@@ -147,7 +152,8 @@ const HexCell = memo(function HexCell({
       onContextMenu={(e) => {
         if (unit) {
           e.preventDefault();
-          onRemove(row, col);
+          if (onRightClick) onRightClick(row, col);
+          else onRemove(row, col);
         }
       }}
       title={
@@ -329,11 +335,14 @@ export function HexBoard({
   lang,
   armedItemId,
   armedConsumable,
+  dismissEpoch = 0,
   onCancelArm,
   onDropUnit,
   onQuickAddUnit,
   onToggleUnlocked,
   onHoverHex,
+  onRightClickHex,
+  onEquipShelfComponent,
   onMoveHex,
   onMoveBenchToHex,
   onMoveEquippedItem,
@@ -355,6 +364,12 @@ export function HexBoard({
   const [transferMode, setTransferMode] = useState(false);
   const [reforgeIdx, setReforgeIdx] = useState<number | null>(null);
 
+  useEffect(() => {
+    setSelectedCoord(null);
+    setTransferMode(false);
+    setReforgeIdx(null);
+  }, [dismissEpoch]);
+
   const unitMap = new Map<string, HexUnit>();
   for (const u of units) unitMap.set(`${u.row},${u.col}`, u);
   const ghostMap = new Map<string, PlaybookUnitSlot>();
@@ -363,6 +378,9 @@ export function HexBoard({
   for (const w of warnings) warnMap.set(`${w.row},${w.col}`, w);
 
   const handleDragStartHex = (e: React.DragEvent, row: number, col: number) => {
+    setSelectedCoord(null);
+    setTransferMode(false);
+    setReforgeIdx(null);
     e.dataTransfer.setData('application/x-hex-move', `${row},${col}`);
     e.dataTransfer.effectAllowed = 'move';
   };
@@ -371,6 +389,16 @@ export function HexBoard({
 
   const handleDropOnHex = (e: React.DragEvent, row: number, col: number) => {
     e.preventDefault();
+    const shelfRaw = e.dataTransfer.getData('application/x-tft-shelf-component');
+    if (shelfRaw && onEquipShelfComponent) {
+      try {
+        const p = JSON.parse(shelfRaw) as { compId: string; shelfIdx: number };
+        onEquipShelfComponent(row, col, p.compId, p.shelfIdx);
+        return;
+      } catch {
+        // ignore
+      }
+    }
     const itemMoveRaw = e.dataTransfer.getData('hexline/item-move');
     if (itemMoveRaw) {
       try {
@@ -469,18 +497,6 @@ export function HexBoard({
     : [];
   const starOptions: Array<1 | 2 | 3 | 4> = selectedUnit && selectedUnit.cost <= 2 ? [1, 2, 3, 4] : [1, 2, 3];
 
-  // Portal-safe viewport-clamped popover coordinates
-  const popWidth = Math.min(460, typeof window !== 'undefined' ? window.innerWidth - 16 : 440);
-  const estHeight = 290;
-  const popLeft = anchorRect
-    ? Math.max(8, Math.min(anchorRect.left + anchorRect.width / 2 - popWidth / 2, window.innerWidth - popWidth - 8))
-    : 16;
-  const popTop = anchorRect
-    ? anchorRect.bottom + estHeight + 12 > window.innerHeight
-      ? Math.max(8, anchorRect.top - estHeight - 10)
-      : Math.max(8, anchorRect.bottom + 10)
-    : 80;
-
   return (
     <div className="flex flex-col items-center justify-center gap-1.5 contain-box w-full flex-1 min-h-0">
       {(armedItemId || armedConsumable) && (
@@ -529,6 +545,7 @@ export function HexBoard({
                     onCycleStar={handleCycleStar}
                     onUnequipItem={onUnequipItem}
                     onHoverHex={onHoverHex}
+                    onRightClick={onRightClickHex}
                     onRemove={(r, c) => {
                       if (selectedCoord && selectedCoord.row === r && selectedCoord.col === c) {
                         setSelectedCoord(null);
@@ -574,18 +591,24 @@ export function HexBoard({
         </div>
       )}
 
-      {/* Portal-Safe Champion Popover (NEVER clipped by 100dvh overflow) */}
-      {selectedPlaced &&
-        selectedUnit &&
-        selectedCoord &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            data-champion-popover="true"
-            style={{ position: 'fixed', left: popLeft, top: popTop, width: popWidth, zIndex: 85 }}
-            className="rounded-lg border border-border-strong bg-elevated p-3 space-y-2 shadow-2xl ui-text-xs max-h-[82dvh] overflow-y-auto"
-          >
+      {/* Portal-Safe Champion Popover (click-outside + Esc + toggle) */}
+      <Popover
+        open={Boolean(selectedPlaced && selectedUnit && selectedCoord)}
+        onClose={() => {
+          setSelectedCoord(null);
+          setTransferMode(false);
+          setReforgeIdx(null);
+        }}
+        anchorRect={anchorRect}
+        width={460}
+        maxHeight={540}
+        align="center"
+        zIndex={85}
+        data-champion-popover="true"
+        className="p-3 space-y-2 ui-text-xs"
+      >
+        {selectedPlaced && selectedUnit && selectedCoord && (
+          <>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <img
@@ -729,7 +752,8 @@ export function HexBoard({
 
             {reforgeIdx !== null && selectedPlaced.itemIds[reforgeIdx] && (() => {
               const curItemId = selectedPlaced.itemIds[reforgeIdx];
-              const cands = getReforgeCandidates(curItemId, index).slice(0, 14);
+              const otherItems = selectedPlaced.itemIds.filter((_, i) => i !== reforgeIdx);
+              const cands = getReforgeCandidates(curItemId, index, selectedUnit, otherItems).slice(0, 14);
               return (
                 <div className="rounded border border-amber-border/55 bg-canvas p-2 space-y-1.5">
                   <div className="flex items-center justify-between font-mono">
@@ -970,9 +994,9 @@ export function HexBoard({
                 )}
               </div>
             )}
-          </div>,
-          document.body,
+          </>
         )}
+      </Popover>
     </div>
   );
 }

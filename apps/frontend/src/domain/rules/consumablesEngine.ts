@@ -1,10 +1,9 @@
 // One-time TFT Consumables & Completed Item Bag engine (with Undo compatibility).
 // Supports: Magnetic Remover, Reforger, Champion Duplicator, Lesser Duplicator (<=3g), Anvil.
 
-import type { UiLang } from '../entities/tft';
+import type { Set19ChampionFull, Set19ItemFull, UiLang } from '../entities/tft';
 import type { BenchUnit } from './benchEngine';
-import type { BuilderIndex, HexUnit } from './boardRules';
-import type { Set19ItemFull } from '../entities/tft';
+import { canEquipItem, type BuilderIndex, type HexUnit } from './boardRules';
 
 export type ConsumableKind =
   | 'magnetic_remover'
@@ -152,14 +151,25 @@ export function getAnvilPool(
   return index.standardItems;
 }
 
-export function getReforgeCandidates(itemId: string, index: BuilderIndex): Set19ItemFull[] {
+export function getReforgeCandidates(
+  itemId: string,
+  index: BuilderIndex,
+  unitMeta?: Set19ChampionFull,
+  otherItemIds?: string[],
+): Set19ItemFull[] {
   const cur = index.itemsById.get(itemId);
-  if (!cur) return index.standardItems.filter((i) => i.id !== itemId);
-  if (cur.tier === 'component') return index.components.filter((i) => i.id !== itemId);
-  if (cur.tier === 'artifact') return index.artifacts.filter((i) => i.id !== itemId);
-  if (cur.tier === 'radiant') return index.radiants.filter((i) => i.id !== itemId);
-  if (cur.tier === 'emblem') return index.emblems.filter((i) => i.id !== itemId);
-  return index.standardItems.filter((i) => i.id !== itemId);
+  let pool: Set19ItemFull[];
+  if (!cur) pool = index.standardItems.filter((i) => i.id !== itemId);
+  else if (cur.tier === 'component') pool = index.components.filter((i) => i.id !== itemId);
+  else if (cur.tier === 'artifact') pool = index.artifacts.filter((i) => i.id !== itemId);
+  else if (cur.tier === 'radiant') pool = index.radiants.filter((i) => i.id !== itemId);
+  else if (cur.tier === 'emblem') pool = index.emblems.filter((i) => i.id !== itemId);
+  else pool = index.standardItems.filter((i) => i.id !== itemId);
+
+  if (unitMeta && otherItemIds) {
+    return pool.filter((cand) => canEquipItem(unitMeta, cand, otherItemIds, index).ok);
+  }
+  return pool;
 }
 
 export function applyReforgerItem(
@@ -167,12 +177,17 @@ export function applyReforgerItem(
   replacementId: string | null,
   index: BuilderIndex,
   rng: () => number = Math.random,
+  unitMeta?: Set19ChampionFull,
+  otherItemIds?: string[],
 ): Set19ItemFull | null {
-  const pool = getReforgeCandidates(itemId, index);
+  const pool = getReforgeCandidates(itemId, index, unitMeta, otherItemIds);
   if (pool.length === 0) return null;
   if (replacementId) {
-    const picked = index.itemsById.get(replacementId);
+    const picked = pool.find((i) => i.id === replacementId);
     if (picked) return picked;
+    if (unitMeta && otherItemIds) return null;
+    const raw = index.itemsById.get(replacementId);
+    if (raw) return raw;
   }
   const idx = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
   return pool[idx];

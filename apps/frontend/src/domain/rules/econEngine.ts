@@ -3,7 +3,7 @@
 
 import type { EncounterId } from '../entities/encounter';
 import type { UiLang } from '../entities/tft';
-import type { BenchUnit, HexUnit } from '../entities/builder';
+import type { BenchUnit, BuilderSnapshot, HexUnit } from '../entities/builder';
 import type { EconReport, EconVerdictCode, MatchState, RoundEntry } from '../entities/match';
 import type { ClassifiedAugment } from './augmentClassifier';
 import { getEncounterMeta } from './encounterEngine';
@@ -40,17 +40,55 @@ export const LOSS_PRESETS = {
   heavy: 6,  // 5+ surviving enemies
 } as const;
 
+export interface CleanMatchBundle {
+  builder: BuilderSnapshot;
+  match: MatchState;
+  activeEnemyThreats: string[];
+  contestedCount: number;
+}
+
 export function createInitialMatchState(encounterId: EncounterId = 'standard'): MatchState {
   return {
     stage: 2,
     round: 1,
     hp: 100,
-    gold: 10,
+    gold: 0,
     xp: 0,
     streak: 0,
     encounterId,
     history: [],
   };
+}
+
+export function createCleanMatchState(): CleanMatchBundle {
+  return {
+    builder: {
+      stage: 'stage2',
+      level: 3,
+      units: [],
+      bench: Array.from({ length: 9 }, () => null),
+      heldComponents: [],
+      completedItemBag: [],
+      augments: [],
+      unlockedUnitIds: [],
+      encounterId: 'standard',
+      golemEmblems: [],
+      manualExtraSlots: 0,
+    },
+    match: createInitialMatchState('standard'),
+    activeEnemyThreats: [],
+    contestedCount: 0,
+  };
+}
+
+export function calcMaxHp(
+  selectedAugmentIds: string[],
+  augClassMap: Map<string, ClassifiedAugment>,
+): number {
+  for (const id of selectedAugmentIds) {
+    if (augClassMap.get(id)?.bonusHpHint) return 150;
+  }
+  return 100;
 }
 
 export function calcMaxInterest(
@@ -209,7 +247,8 @@ export function applyNonPvpRound(
   if (phase === 'pve') {
     const interest = calcInterest(state.gold, maxInterest);
     const streakGold = calcStreakGold(state.streak);
-    goldGained = 5 + interest + streakGold + enc.pveBonusGold;
+    const stageStartBonus = adv.round === 1 ? enc.stageStartBonusGold : 0;
+    goldGained = 5 + interest + streakGold + enc.pveBonusGold + stageStartBonus;
     const xpRes = addXpWithAutoLevel(level, state.xp, 2);
     nextLevel = xpRes.nextLevel;
     nextXp = xpRes.nextXp;

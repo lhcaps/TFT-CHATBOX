@@ -21,7 +21,7 @@
 
 | Mode | Purpose | Key Capabilities |
 |---|---|---|
-| **`Builder`** (default) | Zero-Scroll `100dvh` TFT HUD (`375px-2560px`) | **Hero HP Card** (`clamp(24px-34px)`, direct click-to-edit, dynamic bar, `~X mạng`, smart streak/survival Verdict) & **Hero Gold Pod** (`clamp(22px-32px)`, direct click-to-edit, `-1/+1/+5`, `+Xg lợi tức`, `W/L` Streak); **TFT Live-Match UX** (`F` Buy XP, `D` Roll, `E` Sell hovered unit, `W` Win `+1g` before interest, `L` Loss popover w/ `1-2 / 3-4 / 5+ quân` & `Trừ HP / HP còn lại`, `Ctrl+Z` 15-step Undo, smart auto-bench overflow, right-click -> Bench, `+1` extra slot chip); **Opening Encounters (`Tiệc Cua` `+8g` PvE)**, **Carousel `X-4` Spatula/Pan `TAKE/SKIP` cue**, **3-Augment Compare Advisor (`#1 TỐT NHẤT`)**, **`Kẹp Thách Đấu` flex partners & Top 2 Challenger Item Trios** (`VN2 + KR`, `n=2,240` boards), **32-Unlock live indicator engine**, **318 HD WebP icons (`1.28 MiB`)**, **5 Consumables**, **36 Radiant pairs**, **6 Positioning Presets**, and **`Coach Cao Thủ`** drawer. |
+| **`Builder`** (default) | Zero-Scroll `100dvh` TFT HUD (`375px-2560px`) | **Shared `shadcn/ui` primitive kit** (`button`, `badge`, `input`, `popover`, `select` Combobox, `tabs`, `useDismissableLayer`, **0 native `<select>`**); **True `0g` full-match reset** (`Ctrl+Z` full undo + hash clear + reload persistence); **16 categorized Opening Encounters** (`standard` + 16 = 17, incl. `Tiệc Cua`, `Bữa Tiệc Cua`, `Gói Tài Trợ Vàng`, `Golem Ấn Tộc` `0-3` emblems, `Phúc Lành Ánh Sáng` `40 HP` tick, auto-Prismatic/Gold augment filters); **Auto-combine component on unit** + Unique/Reforger guard + **Item Conservation** on sell/merge/overwrite; **TFT Live-Match UX** (`F` XP, `D` Roll, `E` Sell, `1/2/3/4` hover star, `W` Win `+1g` before interest, `L` Loss popover, right-click Board <-> Bench swap, `+1` extra slot chip); **`Kẹp Thách Đấu` flex partners & Top 2 Challenger Item Trios** (`VN2 + KR`, `n=2,240`), dynamic **`Đội Hình 13`**, accurate **`Mở Khóa (N)`** count, **318 HD WebP icons (`1.28 MiB`)**, and **`Coach Cao Thủ`** drawer. |
 | **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
 | **`Coach`** | Situational decision engine + Local AI Bridge | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). In `LOCAL` mode, attaches full structured `board_context` to `/api/chat`, streams `meta -> citation_start -> token -> citation_end -> done`, parses inline `position_action` JSON into 1-click `Áp dụng xếp bài`, and gracefully falls back to the Offline Challenger Engine if Ollama is unavailable. |
 
@@ -38,10 +38,10 @@ apps/frontend/src/
   domain/
     entities/          # Pure TS contracts (tft, builder, match, unlock, tacticalContext, chat)
     rules/             # 14 pure-TS engines (unlockEngine, rollOddsEngine, econEngine, augmentAdvisor, encounterEngine, boardRules, ...)
-    __tests__/         # runDomainTests.ts (14 tests + domain boundary guard)
+    __tests__/         # runDomainTests.ts (16 tests + domain boundary guard)
   application/         # challengerCoach, serializeTacticalContext, demoEngine, demoData, compParser
   infrastructure/      # api/ (chat, sessions), loaders/ (set19Full, metaSnapshot), storage/ (boardCodec, featureFlags)
-  presentation/        # features/{builder,codex,coach}/ + shared/ (ChatShell, MessageList, Composer, ui/, hooks/)
+  presentation/        # features/{builder,codex,coach}/ + shared/ui/ (button, badge, input, popover, select, tabs) + shared/hooks/ (useDismissableLayer)
 
 apps/backend/app/
   domain/              # models.py (pure Pydantic/dataclasses), ports.py (Protocols), prompts.py
@@ -81,10 +81,10 @@ apps/backend/app/
 | Check | Result | Evidence |
 |---|---|---|
 | **Backend Suite (`pytest`)** | **39 / 39 PASS** (0.75s, incl. AST boundary guards, `CO_PLAYED_WITH` KG edges, dual-region trios/co-occurrence, playbook ID verification & 5 mocked-Ollama Local AI E2E tests) | [`test_architecture_boundaries.py`](./apps/backend/tests/test_architecture_boundaries.py), [`test_riot_match_pipeline.py`](./apps/backend/tests/test_riot_match_pipeline.py) |
-| **Pure-TS Domain + Boundary Tests** | **14 / 14 PASS** (incl. encounters, 3-augment advisor on Scuttle Puddle, extra team slots, spatula, flex partners, 9 encyclopedia chapters, 32-unlock engine & boundary guard) | [`runDomainTests.ts`](./apps/frontend/src/domain/__tests__/runDomainTests.ts) |
+| **Pure-TS Domain + Boundary Tests** | **16 / 16 PASS** (incl. true `0g` reset, 17 encounters, Golem emblems, Gold Sub, Prismatic Prelude, Radiant `40 HP`, auto-combine + Unique/Reforger guard, pre-indexed search, accurate Unlock badge count & boundary guard) | [`runDomainTests.ts`](./apps/frontend/src/domain/__tests__/runDomainTests.ts) |
 | **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, **0 warnings** (`index.js` **`143.85 kB / 39.33 kB gzip`**, `domain-rules` `101.48 kB`, `codex-app` `82.89 kB`) | [`apps/frontend/`](./apps/frontend) |
-| **Real-Match `Tiệc Cua` E2E + 4-Viewport CDP QA (`375px-2560px`)** | **Basic `DOM 774`, populated `972` (`<1,000`), `brokenIcons: 0`, `scrollH == innerH` on desktop, `F/D/E/Ctrl+Z`, Loss `HP còn lại`, `2-4` Spatula, `2-7` `+8g`, 3-Augment `#1`, `Kẹp Thách Đấu`, Jax Trios, Codex Ch.9 (`2.240`), `0` errors/blur** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, **0 warnings** (`index.js` **`149.73 kB / 41.97 kB gzip`**, `ui-primitives` `11.17 kB`, `domain-rules` `109.55 kB`, `codex-app` `82.88 kB`) | [`apps/frontend/`](./apps/frontend) |
+| **Story 34 Strict CDP QA (`375px-2560px`)** | **0 native `<select>`, Basic `DOM 770`, populated `955` (`<1,000`), `brokenIcons: 0`, `blurs: 0`, true `0g` reset + `Ctrl+Z` + reload, all click-outside/`Esc`, auto-combine, item conservation on sell, `0.08ms` click avg, `0` errors** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Docker Compose validation** | `docker compose -f infra/docker-compose.yml config --quiet` exit `0` | [`infra/docker-compose.yml`](./infra/docker-compose.yml) |
 | **GitHub Actions CI** | `backend-ci` + `frontend-ci` configured (typecheck, domain tests, build, hygiene grep) | [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) |
 

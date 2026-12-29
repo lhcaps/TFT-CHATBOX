@@ -35,6 +35,7 @@ export interface BuilderSnapshot {
   augments: string[];
   unlockedUnitIds?: string[];
   encounterId?: EncounterId;
+  golemEmblems?: string[];
   manualExtraSlots?: number;
 }
 

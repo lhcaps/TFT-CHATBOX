@@ -23,6 +23,12 @@ export default defineConfig({
             return 'domain-rules';
           }
           if (
+            id.includes('/src/presentation/shared/ui/') ||
+            id.includes('/src/presentation/shared/hooks/useDismissableLayer')
+          ) {
+            return 'ui-primitives';
+          }
+          if (
             id.includes('/src/application/demoEngine') ||
             id.includes('/src/application/demoData') ||
             id.includes('/src/presentation/features/codex/')

@@ -32,7 +32,7 @@
 |---|---|
 | `export_demo_index.py` | **PASS** (exit 0, HTTP 200 spot-checks + leak assertions) |
 | `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **39 / 39 PASS** (0.75s) - incl. AST Clean Architecture boundary guards (`test_architecture_boundaries.py` 2/2), dual-region `CO_PLAYED_WITH` KG edges + trios/co-occurrence + zero PUUID/key hygiene (`test_riot_match_pipeline.py`), playbook ID checks, and mocked-Ollama Local AI E2E bridge (`test_local_ai_integration.py` 5/5) |
-| `runDomainTests.ts` (Pure-TS Domain + Boundary) | **14 / 14 PASS** - Clean Architecture boundary guard, Story 32 encounters/3-augment advisor/extra team slots/spatula/flex partners, 9 encyclopedia chapters, 32-unlock evaluator + `rollOddsEngine` lock gate, `boardCodec` round-trip, `smartSearch`, `augmentClassifier`, `econEngine`, `benchEngine`, `positioningEngine`, `boardRules`, `consumablesEngine` |
+| `runDomainTests.ts` (Pure-TS Domain + Boundary) | **16 / 16 PASS** - Clean Architecture boundary guard, Story 34 true `0g` reset / 17 encounters / Golem emblems / Gold Sub / Prismatic Prelude / Radiant `40 HP` / auto-combine + Unique & Reforge guard / pre-indexed `smartSearch` / accurate empty Unlock badge (`0`), Story 32 encounters/3-augment advisor/spatula/flex partners, 9 encyclopedia chapters, 32-unlock evaluator + `rollOddsEngine` lock gate, `boardCodec` round-trip, `augmentClassifier`, `econEngine`, `benchEngine`, `positioningEngine`, `boardRules`, `consumablesEngine` |
 | Historical Set 17 smoke test (pre-migration baseline) | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, `1716.0s`, `gpu_available: false` recorded in [`smoke_test_results.json`](../apps/backend/scripts/smoke_test_results.json)) |
 | Supabase migrations `0001..0005` (`VECTOR(1024)`) | **PASS** — ready for `qwen3-embedding:0.6b` on a fresh DB |
 | n8n JSON strict parse (4 workflows) | **PASS** (0 duplicate keys) |
@@ -46,11 +46,12 @@
 | Check | Result |
 |---|---|
 | `tsc --noEmit` | **PASS** (exit 0) |
-| `vite build` | **PASS - 0 warnings** (`index.js` **`143.85 kB / 39.33 kB gzip`**, `domain-rules` `101.48 kB / 34.34 kB gzip`, `codex-app` `82.89 kB / 25.03 kB gzip`, `react-vendor` `158.83 kB`, `ui-vendor` `184.40 kB`, CSS `56.37 kB / 10.73 kB gzip`) |
-| External DnD libraries | **0 KB** (native HTML5 DnD + direct `hexline/item-move` drag + 1-click/tap hybrid) |
-| `backdrop-filter: blur` on Builder/Coach | **0** (solid Obsidian surfaces) |
-| Live DOM node count | **774** (Basic empty board, gate `< 1,000`); **972** (populated board w/ 5 units, 2 bench, flex partners & item trios) |
-| Real-match `Tiệc Cua` E2E playtest (CDP) | **PASS** (`scuttle_puddle`, auto-bench overflow, right-click -> Bench, bench persistence across reload `2/2`, `F` XP `-4g` / `D` Roll `-2g` / `E` Sell / `Ctrl+Z` Undo, `+1` extra slot cap, direct Hero HP/Gold edit, Loss popover `1-2 / 3-4 / 5+ quân` + `HP còn lại` + `Enter`, `2-4` Carousel + `Xẻng: LẤY`, `2-7` `Qua Cua (+8g)` `32g -> 48g`, 3-Augment Compare `#1 TỐT NHẤT`, `Kẹp Thách Đấu` `Kennen 87% / Qiyana 96%`, Jax Top-2 Item Trios `n=127 #3.85 T4 66%`, Codex `"meta thach dau"` -> Chapter 9 `2.240 Bàn Thực Chiến`) |
+| `vite build` | **PASS - 0 warnings** (`index.js` **`149.73 kB / 41.97 kB gzip`**, `ui-primitives` `11.17 kB / 4.05 kB gzip`, `domain-rules` `109.55 kB / 36.50 kB gzip`, `codex-app` `82.88 kB / 25.02 kB gzip`, `react-vendor` `159.46 kB`, `ui-vendor` `184.40 kB`, CSS `57.02 kB / 10.89 kB gzip`) |
+| Shared `shadcn/ui` primitives & native `<select>` | **0 native `<select>`** across Builder/Codex/Coach; standardized `button`, `badge`, `input`, `popover`, `select` Combobox, `tabs` + LIFO `useDismissableLayer` (click-outside & `Esc`) |
+| External DnD libraries | **0 KB** (native HTML5 DnD + direct `hexline/item-move` + `application/x-tft-shelf-component` drag + 1-click/tap hybrid) |
+| `backdrop-filter: blur` on Builder/Coach/CitationModal | **0** (solid Obsidian surfaces) |
+| Live DOM node count | **770** (Basic empty clean slate, gate `< 1,000`); **955** (populated board w/ bench, items, augments & flex partners) |
+| Story 34 v3 Strict E2E Playtest (CDP) | **PASS** (true `0g` reset + hash clear + reload persistence + `Ctrl+Z` restores `44g`, Encounter Combobox search/categories/Esc/click-outside, `trainer_golems` +2 emblems w/ 0 board units, `prismatic_prelude` auto-filters Prismatic, `radiant_blessing` `40 HP` tick, hover `3` star hotkey `Jax ★★★` zero re-render via `useRef`, right-click Board <-> Bench swap, auto-combine `Tear + Rod -> Quyền Trượng Thiên Thần`, item conservation on `E` sell -> `Túi Đồ Hoàn Chỉnh (1)`, `Đội Hình 13`, accurate `Mở Khóa` badge, `0.08ms` avg rapid unit click latency) |
 | Cost-unit / self-ad / template hygiene | **0** `1c..7c` leaks, **0** em dashes (`\u2014`) in `apps/frontend/src/` & `docs/META_RESEARCH_REPORT.md` |
 | Interaction timing (4 rapid clicks) | **6.4 ms** |
 | Stories 25–27 v2 Features | **PASS** (`160×160` HD portraits `minChampNaturalW: 160`, `VN2 Cao Thủ · n=320` live stats, unclipped `12px–13px` 1-click star badge `★★->★★★`, `24px–28px` equipped items w/ direct drag & right-click unequip, Portal-safe Champion/Augment popovers `unclipped: true`, single top-bar `Coach Cao Thủ` drawer zero overlap w/ `5g/7g`, zero-scroll `100dvh` desktop HUD) |
@@ -71,12 +72,12 @@
 | `1440×900` | `Codex` autocomplete (`malz`) | `1440 / 1440` | `>= 1` match | **PASS** |
 | `1440×900` | `Codex` 8 bilingual VI/EN prompts | `1440 / 1440` | up to `34 / 0` | **PASS** (Meta Comps, Recurve Bow reverse craft, Radiant Adaptive Helm, Malzahar Catalyst->Baron, K/DA roster, Prismatic Tour augments, Annie vs Jax, Aatrox out-of-set) |
 | `1440×900` | `Coach` (`demo-coach-desktop.png`) | `1440 / 1440` | `11 / 0` | **PASS** (`CoachSpotBar` `4-2 + Contested + Tear/Rod/Bow`, `PRIMARY / OPTION 2 / PIVOT FALLBACK / RISK`) |
-| `2560×1440` | `Builder` Ultrawide (`demo-builder-2560.png`) | `2560 / 2560` | `scrollH 1440`, `DOM 972`, `Kẹp Thách Đấu` + `+1 Mốc` visible, `broken 0` | **PASS** |
+| `2560×1440` | `Builder` Ultrawide (`demo-builder-2560.png`) | `2560 / 2560` | `scrollH 1440`, `DOM 955`, `selects 0`, `Kẹp Thách Đấu` + `+1 Mốc` visible, `broken 0`, `blurs 0` | **PASS** |
 | `1920×1080` | `Builder` FHD | `1920 / 1920` | `scrollH 1080`, Hero HP `34px`, Hero Gold `31.68px`, `broken 0` | **PASS** |
-| `1440×900` | `Builder` Desktop (`demo-builder-desktop.png`) | `1440 / 1440` | `scrollH 900`, `DOM 774` (empty) / `972` (populated w/ bench 2/2), `VN2+KR Thách Đấu · n=2240`, `broken 0`, `blurs 0` | **PASS** |
-| `1280×800` | `Builder` Laptop | `1280 / 1280` | `scrollH 800`, `broken 0`, `blurs 0` | **PASS** |
+| `1440×900` | `Builder` Desktop (`demo-builder-desktop.png`) | `1440 / 1440` | `scrollH 900`, `DOM 770` (empty) / `955` (populated), `selects 0`, `Đội Hình 13`, `Mở Khóa 1`, `C10`, `broken 0`, `blurs 0` | **PASS** |
+| `1280×800` | `Builder` Laptop | `1280 / 1280` | `scrollH 800`, `DOM 955`, `selects 0`, `broken 0`, `blurs 0` | **PASS** |
 | `768×1024` | `Builder` Tablet | `768 / 768` | Hero HP `24px`, Hero Gold `22px`, `broken 0` | **PASS** |
-| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | `broken 0`, `blurs 0` | **PASS** |
+| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | `DOM 955`, `selects 0`, `broken 0`, `blurs 0` | **PASS** |
 
 - **Console errors:** `0`
 - **Uncaught JS exceptions:** `0`

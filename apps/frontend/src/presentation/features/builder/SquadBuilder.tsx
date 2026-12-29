@@ -25,6 +25,7 @@ import {
   canEquipItem,
   checkPositioning,
   computeActiveTraits,
+  equipOrCombineItemOnUnit,
   findAutoHex,
   findBreakpointClosers,
   findChallengerFlexPartners,
@@ -48,11 +49,13 @@ import {
   XP_TO_NEXT,
   applyNonPvpRound,
   applyRoundOutcome,
+  calcMaxHp,
   calcMaxInterest,
-  createInitialMatchState,
+  createCleanMatchState,
   evaluateEconVerdict,
   type MatchState,
 } from '../../../domain/rules/econEngine';
+import { getEncounterMeta } from '../../../domain/rules/encounterEngine';
 import { evaluateSpatulaDecision, recommendSlams } from '../../../domain/rules/itemSlamEngine';
 import {
   ENEMY_THREAT_CHIPS,
@@ -62,6 +65,11 @@ import {
 } from '../../../domain/rules/positioningEngine';
 import { computeRollOdds } from '../../../domain/rules/rollOddsEngine';
 import { SET19_PLAYBOOKS, matchPlaybooks } from '../../../domain/rules/set19Playbooks';
+import { hasOpenDismissableLayer } from '../../shared/hooks/useDismissableLayer';
+import { Badge } from '../../shared/ui/badge';
+import { Button } from '../../shared/ui/button';
+import { Popover } from '../../shared/ui/popover';
+import { TabsList, TabsTrigger } from '../../shared/ui/tabs';
 import { AugmentInspectorPanel } from './AugmentInspectorPanel';
 import { BenchBar } from './BenchBar';
 import { GameIcon } from '../../shared/GameIcon';
@@ -102,11 +110,22 @@ function loadMatchState(): MatchState {
   try {
     const raw = window.localStorage.getItem(MATCH_STATE_KEY);
     if (raw) {
-      const p = JSON.parse(raw) as MatchState;
-      if (p && typeof p.hp === 'number' && typeof p.gold === 'number') return p;
+      const p = JSON.parse(raw) as Partial<MatchState>;
+      if (p && typeof p.hp === 'number' && typeof p.gold === 'number' && Number.isFinite(p.hp) && Number.isFinite(p.gold)) {
+        return {
+          stage: typeof p.stage === 'number' ? Math.max(2, Math.min(7, p.stage)) : 2,
+          round: typeof p.round === 'number' ? Math.max(1, Math.min(7, p.round)) : 1,
+          hp: Math.max(0, Math.min(150, p.hp)),
+          gold: Math.max(0, Math.min(200, p.gold)),
+          xp: typeof p.xp === 'number' ? Math.max(0, p.xp) : 0,
+          streak: typeof p.streak === 'number' ? p.streak : 0,
+          encounterId: p.encounterId ?? 'standard',
+          history: Array.isArray(p.history) ? p.history : [],
+        };
+      }
     }
-  } catch { /* ignore */ }
-  return createInitialMatchState();
+  } catch { /* Corrupted JSON falls back cleanly to 0g clean slate */ }
+  return createCleanMatchState().match;
 }
 
 function normalizeBench(raw?: Array<BenchUnit | null>): Array<BenchUnit | null> {
@@ -144,30 +163,41 @@ export function SquadBuilder({
   const [match, setMatch] = useState<MatchState>(loadMatchState);
   const [vn2Snapshot, setVn2Snapshot] = useState<ChallengerMetaSnapshot | null>(null);
   const [lossOpen, setLossOpen] = useState(false);
-  const [hoveredHex, setHoveredHex] = useState<{ row: number; col: number } | null>(null);
-  const [hoveredBench, setHoveredBench] = useState<number | null>(null);
   const [contestedMode, setContestedMode] = useState(false);
   const [activePlaybookId, setActivePlaybookId] = useState<string | null>(null);
   const [armedItemId, setArmedItemId] = useState<string | null>(null);
+  const [armedShelfComp, setArmedShelfComp] = useState<{ compId: string; shelfIdx: number } | null>(null);
   const [armedConsumable, setArmedConsumable] = useState<ConsumableKind | null>(null);
   const [anvilOpen, setAnvilOpen] = useState(false);
   const [anvilTier, setAnvilTier] = useState<'component' | 'combined' | 'artifact'>('combined');
+  const [golemPickerOpen, setGolemPickerOpen] = useState(false);
   const [traitFilter, setTraitFilter] = useState<string | null>(null);
   const [utilityHighlightIds, setUtilityHighlightIds] = useState<string[]>([]);
   const [rightTab, setRightTab] = useState<'slam' | 'scout' | 'unlock'>('slam');
   const [coachOpen, setCoachOpen] = useState(false);
   const [coachDirty, setCoachDirty] = useState(false);
+  const [dismissEpoch, setDismissEpoch] = useState(0);
 
-  const undoStackRef = useRef<BuilderSnapshot[]>([]);
+  const anvilBtnRef = useRef<HTMLButtonElement | null>(null);
+  const golemBtnRef = useRef<HTMLButtonElement | null>(null);
+  const undoStackRef = useRef<Array<{ builder: BuilderSnapshot; match: MatchState }>>([]);
   const stateRef = useRef<BuilderSnapshot>(state);
   stateRef.current = state;
-  const hoveredHexRef = useRef(hoveredHex);
-  hoveredHexRef.current = hoveredHex;
-  const hoveredBenchRef = useRef(hoveredBench);
-  hoveredBenchRef.current = hoveredBench;
+  const matchRef = useRef<MatchState>(match);
+  matchRef.current = match;
+  // Zero hover re-renders: store hovered Board/Bench unit strictly in refs!
+  const hoveredHexRef = useRef<{ row: number; col: number } | null>(null);
+  const hoveredBenchRef = useRef<number | null>(null);
+  const handleHoverHex = useCallback((coord: { row: number; col: number } | null) => {
+    hoveredHexRef.current = coord;
+  }, []);
+  const handleHoverBench = useCallback((idx: number | null) => {
+    hoveredBenchRef.current = idx;
+  }, []);
   const buyXpRef = useRef<() => void>(() => {});
   const sellDropRef = useRef<(d: { fromBoard?: string; fromBench?: number }) => void>(() => {});
   const winOrAdvanceRef = useRef<() => void>(() => {});
+  const setHoverStarRef = useRef<(star: 1 | 2 | 3 | 4) => void>(() => {});
   const [undoCount, setUndoCount] = useState(0);
 
   const index = useMemo(() => (data ? buildBuilderIndex(data) : null), [data]);
@@ -191,7 +221,7 @@ export function SquadBuilder({
       const prev = stateRef.current;
       const next = typeof nextOrFn === 'function' ? nextOrFn(prev) : nextOrFn;
       if (next === prev) return;
-      undoStackRef.current = [...undoStackRef.current.slice(-14), prev];
+      undoStackRef.current = [...undoStackRef.current.slice(-14), { builder: prev, match: matchRef.current }];
       stateRef.current = next;
       setUndoCount(undoStackRef.current.length);
       onChange(next);
@@ -204,9 +234,11 @@ export function SquadBuilder({
     if (stack.length === 0) return;
     const prev = stack[stack.length - 1];
     undoStackRef.current = stack.slice(0, -1);
-    stateRef.current = prev;
+    stateRef.current = prev.builder;
+    matchRef.current = prev.match;
     setUndoCount(undoStackRef.current.length);
-    onChange(prev);
+    setMatch(prev.match);
+    onChange(prev.builder);
   }, [onChange]);
 
   useEffect(() => {
@@ -220,11 +252,11 @@ export function SquadBuilder({
         return;
       }
       if (e.key === 'Escape') {
+        // LIFO: let top-most registered popover/drawer consume Escape first
+        if (hasOpenDismissableLayer()) return;
         setArmedItemId(null);
+        setArmedShelfComp(null);
         setArmedConsumable(null);
-        setAnvilOpen(false);
-        setCoachOpen(false);
-        setLossOpen(false);
         return;
       }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -238,12 +270,19 @@ export function SquadBuilder({
       } else if (k === 'e') {
         if (hoveredHexRef.current) {
           e.preventDefault();
-          sellDropRef.current({ fromBoard: `${hoveredHexRef.current.row},${hoveredHexRef.current.col}` });
-          setHoveredHex(null);
+          const { row, col } = hoveredHexRef.current;
+          hoveredHexRef.current = null;
+          sellDropRef.current({ fromBoard: `${row},${col}` });
         } else if (hoveredBenchRef.current !== null) {
           e.preventDefault();
-          sellDropRef.current({ fromBench: hoveredBenchRef.current });
-          setHoveredBench(null);
+          const idx = hoveredBenchRef.current;
+          hoveredBenchRef.current = null;
+          sellDropRef.current({ fromBench: idx });
+        }
+      } else if (k === '1' || k === '2' || k === '3' || k === '4') {
+        if (hoveredHexRef.current || hoveredBenchRef.current !== null) {
+          e.preventDefault();
+          setHoverStarRef.current(Number(k) as 1 | 2 | 3 | 4);
         }
       } else if (k === 'w') {
         e.preventDefault();
@@ -259,14 +298,17 @@ export function SquadBuilder({
 
   const telemetry = useMemo(() => {
     if (!index) return null;
-    const activeTraits = computeActiveTraits(state.units, index, state.augments, augClassMap);
+    const golemEmblems = state.golemEmblems ?? [];
+    const activeTraits = computeActiveTraits(state.units, index, state.augments, augClassMap, golemEmblems);
     const warnings = checkPositioning(state.units, index);
     const { closers, excessTraits } = findBreakpointClosers(state.units, activeTraits, state.level, index);
     const utility = scanBoardUtility(state.units, index);
-    const matchedPlaybooks = matchPlaybooks(state.units, state.heldComponents, index);
+    const matchedPlaybooks = matchPlaybooks(state.units, state.heldComponents, index, golemEmblems);
     const selectedPb =
       SET19_PLAYBOOKS.find((p) => p.id === activePlaybookId) ?? matchedPlaybooks[0]?.playbook ?? null;
     const encounterId: EncounterId = match.encounterId ?? state.encounterId ?? 'standard';
+    const encMeta = getEncounterMeta(encounterId);
+    const maxHp = Math.max(match.hp, calcMaxHp(state.augments, augClassMap));
     const autoExtraSlots = calcAutoExtraTeamSlots(state.units, completedBag, state.augments, index);
     const effectiveTeamCap = state.level + autoExtraSlots + (state.manualExtraSlots ?? 0);
     const slamReport = recommendSlams(state.heldComponents, state.units, selectedPb, utility, state.stage, index, lang, vn2Snapshot);
@@ -342,6 +384,9 @@ export function SquadBuilder({
       augmentBalance,
       unlockEval,
       encounterId,
+      encMeta,
+      maxHp,
+      golemEmblems,
       autoExtraSlots,
       effectiveTeamCap,
       spatulaVerdict,
@@ -379,7 +424,17 @@ export function SquadBuilder({
         toast.info(lang === 'vi' ? `Đủ trần (${cap}).` : `Board cap (${cap}) reached.`);
         return prev;
       }
-      return { ...prev, units: [...rest, { unitId, row, col, star: 1, itemIds: [] }] };
+      // Item conservation: route replaced unit's items back into shelves
+      const shelves =
+        existing && existing.itemIds.length > 0
+          ? splitItemsToShelves(existing.itemIds, prev.completedItemBag ?? [], prev.heldComponents, index)
+          : { completedBag: prev.completedItemBag ?? [], heldComponents: prev.heldComponents };
+      return {
+        ...prev,
+        units: [...rest, { unitId, row, col, star: 1, itemIds: [] }],
+        completedItemBag: shelves.completedBag,
+        heldComponents: shelves.heldComponents,
+      };
     });
   };
 
@@ -556,23 +611,113 @@ export function SquadBuilder({
       if (!target) return prev;
       const unitMeta = index.unitsById.get(target.unitId);
       if (!unitMeta) return prev;
-      const check = canEquipItem(unitMeta, item, target.itemIds, index);
-      if (!check.ok) {
-        toast.warning(lang === 'vi' ? check.reasonVi : check.reasonEn);
+      const res = equipOrCombineItemOnUnit(unitMeta, target.itemIds, itemId, index);
+      if (!res.ok) {
+        toast.warning(lang === 'vi' ? res.reasonVi : res.reasonEn);
         return prev;
       }
       const nextBag = [...(prev.completedItemBag ?? [])];
-      const bagIdx = nextBag.indexOf(itemId);
-      if (bagIdx >= 0 && armedItemId === itemId) nextBag.splice(bagIdx, 1);
+      const nextComps = [...prev.heldComponents];
+      if (armedShelfComp && armedShelfComp.compId === itemId) {
+        nextComps.splice(armedShelfComp.shelfIdx, 1);
+      } else {
+        const bagIdx = nextBag.indexOf(itemId);
+        if (bagIdx >= 0 && armedItemId === itemId) nextBag.splice(bagIdx, 1);
+      }
+      if (res.combinedItem) {
+        toast.success(
+          lang === 'vi'
+            ? `Đã tự ghép ${res.combinedItem.viName}`
+            : `Combined ${res.combinedItem.name}`,
+        );
+      }
       return {
         ...prev,
+        heldComponents: nextComps,
         completedItemBag: nextBag,
         units: prev.units.map((u) =>
-          u.row === row && u.col === col ? { ...u, itemIds: [...u.itemIds, itemId] } : u,
+          u.row === row && u.col === col ? { ...u, itemIds: res.nextItemIds } : u,
         ),
       };
     });
     setArmedItemId(null);
+    setArmedShelfComp(null);
+  };
+
+  const handleEquipShelfComponent = (row: number, col: number, compId: string, shelfIdx: number) => {
+    if (!index) return;
+    commit((prev) => {
+      const target = prev.units.find((u) => u.row === row && u.col === col);
+      if (!target) return prev;
+      const unitMeta = index.unitsById.get(target.unitId);
+      if (!unitMeta) return prev;
+      const res = equipOrCombineItemOnUnit(unitMeta, target.itemIds, compId, index);
+      if (!res.ok) {
+        toast.warning(lang === 'vi' ? res.reasonVi : res.reasonEn);
+        return prev;
+      }
+      const nextComps = prev.heldComponents.filter((_, i) => i !== shelfIdx);
+      if (res.combinedItem) {
+        toast.success(
+          lang === 'vi'
+            ? `Đã tự ghép ${res.combinedItem.viName}`
+            : `Combined ${res.combinedItem.name}`,
+        );
+      }
+      return {
+        ...prev,
+        heldComponents: nextComps,
+        units: prev.units.map((u) =>
+          u.row === row && u.col === col ? { ...u, itemIds: res.nextItemIds } : u,
+        ),
+      };
+    });
+  };
+
+  const handleMoveHexToBench = (row: number, col: number) => {
+    commit((prev) => {
+      const src = prev.units.find((u) => u.row === row && u.col === col);
+      if (!src) return prev;
+      const curBench = normalizeBench(prev.bench);
+      const emptyB = curBench.findIndex((b) => b === null);
+      if (emptyB < 0) {
+        toast.info(lang === 'vi' ? 'Hàng chờ đã đầy (9/9).' : 'Bench is full (9/9).');
+        return prev;
+      }
+      curBench[emptyB] = { unitId: src.unitId, star: src.star ?? 1, itemIds: src.itemIds };
+      return {
+        ...prev,
+        units: prev.units.filter((u) => !(u.row === row && u.col === col)),
+        bench: curBench,
+      };
+    });
+  };
+
+  const handleMoveBenchToBoard = (benchIdx: number) => {
+    if (!index) return;
+    commit((prev) => {
+      const curBench = normalizeBench(prev.bench);
+      const b = curBench[benchIdx];
+      if (!b) return prev;
+      const unit = index.unitsById.get(b.unitId);
+      if (!unit) return prev;
+      const cap =
+        prev.level +
+        calcAutoExtraTeamSlots(prev.units, prev.completedItemBag ?? [], prev.augments, index) +
+        (prev.manualExtraSlots ?? 0);
+      if (prev.units.length >= cap) {
+        toast.info(lang === 'vi' ? `Đủ trần bàn (${cap}).` : `Board cap (${cap}) reached.`);
+        return prev;
+      }
+      const pos = findAutoHex(unit, prev.units);
+      if (!pos) return prev;
+      curBench[benchIdx] = null;
+      return {
+        ...prev,
+        units: [...prev.units, { unitId: b.unitId, row: pos.row, col: pos.col, star: b.star, itemIds: b.itemIds }],
+        bench: curBench,
+      };
+    });
   };
 
   const handleUnequipItem = (row: number, col: number, itemIdx: number) => {
@@ -611,9 +756,17 @@ export function SquadBuilder({
     commit((prev) => {
       const tgt = prev.units.find((u) => u.row === row && u.col === col);
       if (!tgt || !tgt.itemIds[itemIdx]) return prev;
+      const unitMeta = index.unitsById.get(tgt.unitId);
       const curId = tgt.itemIds[itemIdx];
       const nextId = index.standardToRadiantMap.get(curId) ?? index.radiantToStandardMap.get(curId);
-      if (!nextId) return prev;
+      const nextMeta = nextId ? index.itemsById.get(nextId) : null;
+      if (!nextId || !nextMeta || !unitMeta) return prev;
+      const others = tgt.itemIds.filter((_, i) => i !== itemIdx);
+      const check = canEquipItem(unitMeta, nextMeta, others, index);
+      if (!check.ok) {
+        toast.warning(lang === 'vi' ? check.reasonVi : check.reasonEn);
+        return prev;
+      }
       return {
         ...prev,
         units: prev.units.map((u) =>
@@ -628,7 +781,9 @@ export function SquadBuilder({
     commit((prev) => {
       const tgt = prev.units.find((u) => u.row === row && u.col === col);
       if (!tgt || !tgt.itemIds[itemIdx]) return prev;
-      const nextItem = applyReforgerItem(tgt.itemIds[itemIdx], replacementId, index);
+      const unitMeta = index.unitsById.get(tgt.unitId);
+      const others = tgt.itemIds.filter((_, i) => i !== itemIdx);
+      const nextItem = applyReforgerItem(tgt.itemIds[itemIdx], replacementId, index, Math.random, unitMeta, others);
       if (!nextItem) return prev;
       return {
         ...prev,
@@ -745,6 +900,8 @@ export function SquadBuilder({
     benchIdx: number,
     d: {
       unitId?: string;
+      itemId?: string;
+      shelfComponent?: { compId: string; shelfIdx: number };
       fromBoard?: string;
       fromBench?: number;
       consumable?: ConsumableKind;
@@ -752,6 +909,31 @@ export function SquadBuilder({
     },
   ) => {
     if (!index) return;
+    if (d.shelfComponent || d.itemId) {
+      commit((prev) => {
+        const curBench = normalizeBench(prev.bench);
+        const dst = curBench[benchIdx];
+        const dstMeta = dst ? index.unitsById.get(dst.unitId) : null;
+        if (!dst || !dstMeta) return prev;
+        const incomingId = d.shelfComponent?.compId ?? d.itemId!;
+        const res = equipOrCombineItemOnUnit(dstMeta, dst.itemIds, incomingId, index);
+        if (!res.ok) {
+          toast.warning(lang === 'vi' ? res.reasonVi : res.reasonEn);
+          return prev;
+        }
+        const nextComps = d.shelfComponent
+          ? prev.heldComponents.filter((_, i) => i !== d.shelfComponent!.shelfIdx)
+          : prev.heldComponents;
+        if (res.combinedItem) {
+          toast.success(
+            lang === 'vi' ? `Đã tự ghép ${res.combinedItem.viName}` : `Combined ${res.combinedItem.name}`,
+          );
+        }
+        curBench[benchIdx] = { ...dst, itemIds: res.nextItemIds };
+        return { ...prev, bench: curBench, heldComponents: nextComps };
+      });
+      return;
+    }
     if (d.itemMove) {
       handleMoveEquippedItem(d.itemMove, { kind: 'bench', benchIdx });
       return;
@@ -793,8 +975,13 @@ export function SquadBuilder({
         return { ...prev, units: rest, bench: curBench };
       }
       if (d.unitId && index.unitsById.has(d.unitId)) {
+        const prevSlot = curBench[benchIdx];
+        const shelves =
+          prevSlot && prevSlot.itemIds.length > 0
+            ? splitItemsToShelves(prevSlot.itemIds, prev.completedItemBag ?? [], prev.heldComponents, index)
+            : { completedBag: prev.completedItemBag ?? [], heldComponents: prev.heldComponents };
         curBench[benchIdx] = { unitId: d.unitId, star: 1, itemIds: [] };
-        return { ...prev, bench: curBench };
+        return { ...prev, bench: curBench, completedItemBag: shelves.completedBag, heldComponents: shelves.heldComponents };
       }
       return prev;
     });
@@ -952,6 +1139,33 @@ export function SquadBuilder({
 
   buyXpRef.current = handleBuyXp;
   sellDropRef.current = handleSellDrop;
+  setHoverStarRef.current = (targetStar: 1 | 2 | 3 | 4) => {
+    if (!index) return;
+    if (hoveredHexRef.current) {
+      const { row, col } = hoveredHexRef.current;
+      commit((prev) => {
+        const tgt = prev.units.find((u) => u.row === row && u.col === col);
+        const meta = tgt ? index.unitsById.get(tgt.unitId) : null;
+        if (!tgt || !meta) return prev;
+        if (targetStar === 4 && meta.cost > 2) return prev;
+        return {
+          ...prev,
+          units: prev.units.map((u) => (u.row === row && u.col === col ? { ...u, star: targetStar } : u)),
+        };
+      });
+    } else if (hoveredBenchRef.current !== null) {
+      const bIdx = hoveredBenchRef.current;
+      commit((prev) => {
+        const curBench = normalizeBench(prev.bench);
+        const b = curBench[bIdx];
+        const meta = b ? index.unitsById.get(b.unitId) : null;
+        if (!b || !meta) return prev;
+        if (targetStar === 4 && meta.cost > 2) return prev;
+        curBench[bIdx] = { ...b, star: targetStar };
+        return { ...prev, bench: curBench };
+      });
+    }
+  };
   winOrAdvanceRef.current = () => {
     if (match.round === 4 && match.stage <= 6) handleAdvanceNonPvp('carousel');
     else if (match.round === 7) handleAdvanceNonPvp('pve');
@@ -1045,7 +1259,8 @@ export function SquadBuilder({
   const hpTextCls =
     hpZone === 'healthy' ? 'text-ok' : hpZone === 'caution' ? 'text-warn' : 'text-danger';
   const hpCardBorder = hpZone === 'danger' ? 'border-danger/65' : 'border-border';
-  const hpPct = Math.max(0, Math.min(100, match.hp));
+  const hpPct = Math.max(0, Math.min(100, (match.hp / Math.max(100, telemetry.maxHp)) * 100));
+  const hpMilestone = telemetry.encMeta.hpMilestone ?? null;
 
   const utilBadges = [
     { key: 'sunder', full: lang === 'vi' ? 'Giảm Giáp' : 'Sunder', compact: lang === 'vi' ? 'Giáp' : 'Sunder', data: telemetry.utility.sunder },
@@ -1133,8 +1348,31 @@ export function SquadBuilder({
           }}
           onChangeDensity={setDensity}
           onResetMatch={() => {
-            const eid = telemetry.encounterId;
-            setMatch(createInitialMatchState(eid));
+            const clean = createCleanMatchState();
+            undoStackRef.current = [...undoStackRef.current.slice(-14), { builder: stateRef.current, match: matchRef.current }];
+            setUndoCount(undoStackRef.current.length);
+            stateRef.current = clean.builder;
+            matchRef.current = clean.match;
+            setMatch(clean.match);
+            onChange(clean.builder);
+            setActivePlaybookId(null);
+            setContestedMode(false);
+            setArmedItemId(null);
+            setArmedShelfComp(null);
+            setArmedConsumable(null);
+            setAnvilOpen(false);
+            setGolemPickerOpen(false);
+            setLossOpen(false);
+            setCoachOpen(false);
+            setTraitFilter(null);
+            setUtilityHighlightIds([]);
+            setDismissEpoch((n) => n + 1);
+            try {
+              window.localStorage.setItem(BUILDER_STORAGE_KEY, JSON.stringify(clean.builder));
+              window.localStorage.setItem(MATCH_STATE_KEY, JSON.stringify(clean.match));
+            } catch { /* ignore */ }
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+            toast.success(lang === 'vi' ? 'Đã đặt lại ván sạch (0g · 100 HP · Ctrl+Z hoàn tác)' : 'Match reset to 0g clean slate (Ctrl+Z to undo)');
           }}
           onToggleCoach={() => {
             setCoachOpen((v) => !v);
@@ -1164,15 +1402,32 @@ export function SquadBuilder({
                 {Array.from({ length: 8 }).map((_, idx) => {
                   const cid = state.heldComponents[idx];
                   const comp = cid ? index.itemsById.get(cid) : null;
+                  const isArmed = armedShelfComp?.shelfIdx === idx;
                   return comp ? (
                     <button
                       key={`${cid}-${idx}`}
                       type="button"
-                      onClick={() => commit((prev) => ({ ...prev, heldComponents: prev.heldComponents.filter((_, i) => i !== idx) }))}
-                      title={lang === 'vi' ? `Xóa ${comp.viName}` : `Remove ${comp.name}`}
-                      className="h-9 rounded border border-amber-border/70 bg-canvas flex items-center justify-center hover:border-danger cursor-pointer"
+                      draggable
+                      data-shelf-comp={cid}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/x-tft-shelf-component', JSON.stringify({ compId: cid, shelfIdx: idx }));
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onClick={() => {
+                        setArmedConsumable(null);
+                        setArmedItemId(cid);
+                        setArmedShelfComp(isArmed ? null : { compId: cid, shelfIdx: idx });
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        commit((prev) => ({ ...prev, heldComponents: prev.heldComponents.filter((_, i) => i !== idx) }));
+                      }}
+                      title={lang === 'vi' ? `${comp.viName} (kéo vào tướng để ghép · chuột phải xóa)` : `${comp.name} (drag onto unit to combine · right-click remove)`}
+                      className={`h-9 rounded border bg-canvas flex items-center justify-center cursor-grab active:cursor-grabbing ${
+                        isArmed ? 'border-amber-accent bg-amber-soft' : 'border-amber-border/70 hover:border-amber-accent'
+                      }`}
                     >
-                      <img src={comp.icon} alt={comp.name} decoding="async" className="w-7 h-7 rounded-sm object-cover" />
+                      <img src={comp.icon} alt={comp.name} decoding="async" className="w-7 h-7 rounded-sm object-cover pointer-events-none" />
                     </button>
                   ) : (
                     <div key={`ce-${idx}`} className="h-9 rounded border border-dashed border-border bg-canvas/40" />
@@ -1218,12 +1473,21 @@ export function SquadBuilder({
                     return (
                       <button
                         key={cm.id}
+                        ref={cm.id === 'anvil' ? anvilBtnRef : undefined}
                         type="button"
                         draggable={cm.id !== 'anvil'}
                         onDragStart={cm.id !== 'anvil' ? (e) => e.dataTransfer.setData('application/x-tft-consumable', cm.id) : undefined}
                         onClick={() => {
-                          if (cm.id === 'anvil') { setAnvilOpen((v) => !v); setArmedConsumable(null); }
-                          else { setArmedItemId(null); setAnvilOpen(false); setArmedConsumable(armedConsumable === cm.id ? null : cm.id); }
+                          if (cm.id === 'anvil') {
+                            if (telemetry.encMeta.quickAnvilTier) setAnvilTier(telemetry.encMeta.quickAnvilTier);
+                            setAnvilOpen((v) => !v);
+                            setArmedConsumable(null);
+                          } else {
+                            setArmedItemId(null);
+                            setArmedShelfComp(null);
+                            setAnvilOpen(false);
+                            setArmedConsumable(armedConsumable === cm.id ? null : cm.id);
+                          }
                         }}
                         title={`${lang === 'vi' ? cm.nameVi : cm.nameEn}: ${lang === 'vi' ? cm.descVi : cm.descEn}`}
                         data-consumable={cm.id}
@@ -1240,42 +1504,42 @@ export function SquadBuilder({
                   })}
                 </div>
 
-                {anvilOpen && (
-                  <div className="rounded border border-amber-border/55 bg-canvas p-1.5 space-y-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="inline-flex gap-0.5">
-                        {(['component', 'combined', 'artifact'] as const).map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => setAnvilTier(t)}
-                            className={`ui-btn px-2 rounded border font-mono cursor-pointer ${
-                              anvilTier === t ? 'border-amber-accent bg-amber-soft text-amber-accent' : 'border-border text-ink-muted'
-                            }`}
-                          >
-                            {t === 'component' ? (lang === 'vi' ? 'Mảnh' : 'Comp') : t === 'artifact' ? 'Ornn' : (lang === 'vi' ? 'Đồ' : 'Std')}
-                          </button>
-                        ))}
-                      </div>
-                      <button type="button" onClick={() => setAnvilOpen(false)} className="text-ink-muted cursor-pointer">
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
-                      {getAnvilPool(anvilTier, index).map((it) => (
-                        <button
-                          key={it.id}
-                          type="button"
-                          title={lang === 'vi' ? it.viName : it.name}
-                          onClick={() => handlePickAnvilItem(it)}
-                          className="p-0.5 rounded border border-border bg-surface hover:border-amber-accent cursor-pointer"
-                        >
-                          <img src={it.icon} alt={it.name} decoding="async" className="w-6 h-6 rounded-sm object-cover" />
-                        </button>
+                <Popover
+                  open={anvilOpen}
+                  onClose={() => setAnvilOpen(false)}
+                  triggerRef={anvilBtnRef}
+                  width={290}
+                  maxHeight={260}
+                  align="left"
+                  zIndex={85}
+                  className="p-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <TabsList>
+                      {(['component', 'combined', 'artifact'] as const).map((t) => (
+                        <TabsTrigger key={t} active={anvilTier === t} onClick={() => setAnvilTier(t)} className="min-h-[24px] px-2 text-[11px]">
+                          {t === 'component' ? (lang === 'vi' ? 'Mảnh' : 'Comp') : t === 'artifact' ? 'Ornn' : (lang === 'vi' ? 'Đồ' : 'Std')}
+                        </TabsTrigger>
                       ))}
-                    </div>
+                    </TabsList>
+                    <Button variant="ghost" size="xs" onClick={() => setAnvilOpen(false)} aria-label="Close anvil picker">
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
-                )}
+                  <div className="flex flex-wrap gap-1 max-h-40 overflow-y-auto dark-scroll">
+                    {getAnvilPool(anvilTier, index).map((it) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        title={lang === 'vi' ? it.viName : it.name}
+                        onClick={() => handlePickAnvilItem(it)}
+                        className="p-0.5 rounded border border-border bg-surface hover:border-amber-accent cursor-pointer"
+                      >
+                        <img src={it.icon} alt={it.name} decoding="async" className="w-7 h-7 rounded-sm object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </Popover>
               </div>
             </section>
 
@@ -1290,7 +1554,96 @@ export function SquadBuilder({
                 </span>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1">
+              {telemetry.encMeta.hasGolemEmblems && (
+                <div className="shrink-0 rounded border border-amber-border/50 bg-canvas p-1.5 space-y-1" data-golem-strip="true">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10.5px] uppercase text-amber-accent font-semibold">
+                      {lang === 'vi' ? `Golem Ấn (${telemetry.golemEmblems.length}/3)` : `Golem Emblems (${telemetry.golemEmblems.length}/3)`}
+                    </span>
+                    <Button
+                      ref={golemBtnRef}
+                      variant="primary"
+                      size="xs"
+                      data-btn-golem-picker="true"
+                      onClick={() => setGolemPickerOpen((v) => !v)}
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{lang === 'vi' ? 'Ấn' : 'Add'}</span>
+                    </Button>
+                  </div>
+                  {telemetry.golemEmblems.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {telemetry.golemEmblems.map((tid, gi) => {
+                        const tr = index.traitsById.get(tid);
+                        if (!tr) return null;
+                        return (
+                          <button
+                            key={`${tid}-${gi}`}
+                            type="button"
+                            onClick={() =>
+                              commit((prev) => ({
+                                ...prev,
+                                golemEmblems: (prev.golemEmblems ?? []).filter((_, i) => i !== gi),
+                              }))
+                            }
+                            title={lang === 'vi' ? 'Bấm để gỡ ấn Golem' : 'Click to remove Golem emblem'}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-border bg-amber-soft/50 text-[11px] font-mono text-amber-accent cursor-pointer"
+                          >
+                            <span>{lang === 'vi' ? tr.viName : tr.name}</span>
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <Popover
+                    open={golemPickerOpen}
+                    onClose={() => setGolemPickerOpen(false)}
+                    triggerRef={golemBtnRef}
+                    width={300}
+                    maxHeight={300}
+                    align="left"
+                    zIndex={85}
+                    data-golem-picker="true"
+                    className="p-2 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[11px] text-amber-accent">
+                      <span>{lang === 'vi' ? 'Chọn tối đa 3 Ấn Golem' : 'Pick up to 3 Golem Emblems'}</span>
+                      <Button variant="ghost" size="xs" onClick={() => setGolemPickerOpen(false)}>
+                        <X className="w-3 h-3" />
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {index.data.traits
+                        .filter((t) => t.category !== 'solo_artist' && t.category !== 'system')
+                        .map((tr) => {
+                          const disabled = telemetry.golemEmblems.length >= 3;
+                          return (
+                            <button
+                              key={tr.id}
+                              type="button"
+                              disabled={disabled}
+                              data-golem-trait={tr.id}
+                              onClick={() => {
+                                commit((prev) => {
+                                  const cur = prev.golemEmblems ?? [];
+                                  if (cur.length >= 3) return prev;
+                                  return { ...prev, golemEmblems: [...cur, tr.id] };
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-1.5 py-1 rounded border border-border bg-canvas text-[11px] text-ink hover:border-amber-accent disabled:opacity-40 cursor-pointer"
+                            >
+                              <GameIcon src={tr.icon} alt={tr.name} size="xs" tierRing="border-border" />
+                              <span>{lang === 'vi' ? tr.viName : tr.name}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </Popover>
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1 dark-scroll">
                 {telemetry.activeTraits.length === 0 ? (
                   <p className="ui-text-xs text-ink-muted leading-snug">
                     {lang === 'vi' ? 'Chọn tướng ở khay dưới để kích hoạt Tộc/Hệ.' : 'Add units below to compute traits.'}
@@ -1427,11 +1780,14 @@ export function SquadBuilder({
                 lang={lang}
                 armedItemId={armedItemId}
                 armedConsumable={armedConsumable}
-                onCancelArm={() => { setArmedItemId(null); setArmedConsumable(null); }}
+                dismissEpoch={dismissEpoch}
+                onCancelArm={() => { setArmedItemId(null); setArmedShelfComp(null); setArmedConsumable(null); }}
                 onDropUnit={handleAddUnitAt}
                 onQuickAddUnit={handleQuickAddUnit}
                 onToggleUnlocked={handleToggleUnlocked}
-                onHoverHex={setHoveredHex}
+                onHoverHex={handleHoverHex}
+                onRightClickHex={handleMoveHexToBench}
+                onEquipShelfComponent={handleEquipShelfComponent}
                 onMoveHex={handleMoveHex}
                 onMoveBenchToHex={handleMoveBenchToHex}
                 onMoveEquippedItem={(payload, r, c) => handleMoveEquippedItem(payload, { kind: 'board', row: r, col: c })}
@@ -1468,8 +1824,9 @@ export function SquadBuilder({
               onDropToBench={handleDropToBench}
               onSellDrop={handleSellDrop}
               onClickBenchSlot={handleClickBenchSlot}
+              onRightClickBenchSlot={handleMoveBenchToBoard}
               onUnequipBenchItem={handleUnequipBenchItem}
-              onHoverBenchSlot={setHoveredBench}
+              onHoverBenchSlot={handleHoverBench}
               onMerge={handleMerge}
               onApplySellSuggestion={handleApplySellSuggestion}
             />
@@ -1532,13 +1889,28 @@ export function SquadBuilder({
                 </div>
               </div>
 
-              <div className="h-2 rounded-full bg-canvas overflow-hidden border border-border/80">
+              <div className="relative h-2 rounded-full bg-canvas overflow-visible border border-border/80">
                 <div
                   data-hp-bar="true"
                   style={{ width: `${hpPct}%` }}
-                  className={`h-full transition-[width,background-color] duration-200 ${hpBarCls}`}
+                  className={`h-full rounded-full transition-[width,background-color] duration-200 ${hpBarCls}`}
                 />
+                {hpMilestone && (
+                  <span
+                    data-hp-milestone={String(hpMilestone)}
+                    title={lang === 'vi' ? `Phúc Lành Ánh Sáng kích hoạt ở ${hpMilestone} HP` : `Radiant Blessing cashout at ${hpMilestone} HP`}
+                    style={{ left: `${hpMilestone}%` }}
+                    className="absolute -top-0.5 -bottom-0.5 w-[2px] bg-amber-accent z-10 pointer-events-none"
+                  />
+                )}
               </div>
+              {hpMilestone && (
+                <Badge variant="gold" className="text-[10.5px]">
+                  {match.hp <= hpMilestone
+                    ? (lang === 'vi' ? 'Đã chạm 40 HP: nhận Phúc Lành!' : '40 HP reached: cashout!')
+                    : (lang === 'vi' ? 'Mốc 40 HP nhận báu vật lớn' : '40 HP cashout milestone')}
+                </Badge>
+              )}
 
               <p className="ui-text-xs text-ink-secondary leading-snug line-clamp-2">
                 {match.hp < 30
@@ -1581,8 +1953,10 @@ export function SquadBuilder({
               hp={match.hp}
               gold={match.gold}
               encounterId={telemetry.encounterId}
+              golemEmblems={telemetry.golemEmblems}
               units={state.units}
               activeTraits={telemetry.activeTraits}
+              dismissEpoch={dismissEpoch}
               onSetAugmentAt={handleSetAugmentAt}
               onRemoveAugmentAt={handleRemoveAugmentAt}
               onClaimGold={(g) => setMatch((m) => ({ ...m, gold: Math.min(200, m.gold + g) }))}
@@ -1598,32 +1972,17 @@ export function SquadBuilder({
 
             {/* 3-Tab Panel filling remaining Right Rail height */}
             <section className="flex-1 min-h-0 rounded-lg border border-border bg-surface p-2 flex flex-col gap-1.5 overflow-hidden">
-              <div className="shrink-0 grid grid-cols-3 gap-1 rounded border border-border bg-canvas p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setRightTab('slam')}
-                  className={`ui-btn rounded font-mono whitespace-nowrap cursor-pointer ${
-                    rightTab === 'slam' ? 'bg-amber-soft text-amber-accent font-semibold' : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
+              <TabsList className="shrink-0 grid grid-cols-3 w-full">
+                <TabsTrigger active={rightTab === 'slam'} onClick={() => setRightTab('slam')}>
                   {lang === 'vi' ? 'Ghép Đồ' : 'Slam'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab('scout')}
-                  className={`ui-btn rounded font-mono whitespace-nowrap cursor-pointer ${
-                    rightTab === 'scout' ? 'bg-amber-soft text-amber-accent font-semibold' : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
+                </TabsTrigger>
+                <TabsTrigger active={rightTab === 'scout'} onClick={() => setRightTab('scout')}>
                   {lang === 'vi' ? 'Khắc Chế' : 'Scout'}
-                </button>
-                <button
-                  type="button"
+                </TabsTrigger>
+                <TabsTrigger
                   data-tab-unlock="true"
+                  active={rightTab === 'unlock'}
                   onClick={() => setRightTab('unlock')}
-                  className={`ui-btn gap-1 rounded font-mono whitespace-nowrap cursor-pointer ${
-                    rightTab === 'unlock' ? 'bg-amber-soft text-amber-accent font-semibold' : 'text-ink-muted hover:text-ink'
-                  }`}
                 >
                   <span>{lang === 'vi' ? 'Mở Khóa' : 'Unlock'}</span>
                   {telemetry.unlockEval.badgeCount > 0 && (
@@ -1631,10 +1990,10 @@ export function SquadBuilder({
                       {telemetry.unlockEval.badgeCount}
                     </span>
                   )}
-                </button>
-              </div>
+                </TabsTrigger>
+              </TabsList>
 
-              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5">
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5 dark-scroll">
                 {rightTab === 'slam' ? (
                   <>
                     <div className={`rounded border px-2 py-1 ui-text-xs font-mono ${

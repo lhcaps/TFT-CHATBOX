@@ -37,7 +37,7 @@ export function CitationModal({ citation, onClose }: CitationModalProps) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 backdrop-blur-[3px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/85 p-4"
           onClick={onClose}
         >
           <motion.div
@@ -45,7 +45,7 @@ export function CitationModal({ citation, onClose }: CitationModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 4 }}
             transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            className="bg-surface border border-border-strong rounded-xl p-5 max-w-xl w-full max-h-[80vh] overflow-y-auto"
+            className="bg-surface border border-border-strong rounded-xl p-5 max-w-xl w-full max-h-[80vh] overflow-y-auto dark-scroll"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 pb-3 mb-3 border-b border-border">
