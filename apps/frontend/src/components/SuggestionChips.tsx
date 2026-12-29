@@ -7,10 +7,11 @@ import { getDemoSuggestions } from '../demo/demoData';
 
 interface SuggestionChipsProps {
   lastMessage: string;
+  lang?: 'en' | 'vi';
   onSelect: (text: string) => void;
 }
 
-export function SuggestionChips({ lastMessage, onSelect }: SuggestionChipsProps) {
+export function SuggestionChips({ lastMessage, lang = 'en', onSelect }: SuggestionChipsProps) {
   const demoMode = useFeatureFlag('demo_mode');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [dismissedFor, setDismissedFor] = useState<string>('');
@@ -22,7 +23,7 @@ export function SuggestionChips({ lastMessage, onSelect }: SuggestionChipsProps)
     }
 
     if (demoMode) {
-      setSuggestions(getDemoSuggestions(lastMessage));
+      setSuggestions(getDemoSuggestions(lastMessage, lang));
       return;
     }
 
@@ -34,7 +35,7 @@ export function SuggestionChips({ lastMessage, onSelect }: SuggestionChipsProps)
     return () => {
       cancelled = true;
     };
-  }, [lastMessage, demoMode]);
+  }, [lastMessage, demoMode, lang]);
 
   if (!lastMessage || suggestions.length === 0 || dismissedFor === lastMessage) {
     return null;

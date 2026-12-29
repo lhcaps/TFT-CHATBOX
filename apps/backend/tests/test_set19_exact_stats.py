@@ -108,3 +108,71 @@ async def test_router_injects_exact_stats_and_patch_diff():
     assert "HP=2500" in ctx2
     assert "60,000" in ctx2
     assert "Mystical Instruments" in ctx2
+
+
+FULL_DEMO_JSON = REPO_ROOT / "apps" / "frontend" / "public" / "data" / "set19_full_demo.json"
+
+
+@pytest.fixture(scope="module")
+def full_demo():
+    assert FULL_DEMO_JSON.exists(), f"Missing {FULL_DEMO_JSON}; run export_demo_index.py"
+    return json.loads(FULL_DEMO_JSON.read_text(encoding="utf-8"))
+
+
+def test_full_demo_counts_and_bilingual_coverage(full_demo):
+    assert len(full_demo["champions"]) == 94
+    assert len(full_demo["traits"]) == 50
+    assert len(full_demo["items"]) == 158
+    assert len(full_demo["augments"]) == 391
+    assert len(full_demo["prismaticQuests"]) == 5
+    assert sum(1 for c in full_demo["champions"] if "unlock" in c) == 32
+
+    tier_dist = Counter(i["tier"] for i in full_demo["items"])
+    assert dict(tier_dist) == {
+        "component": 10,
+        "combined": 52,
+        "radiant": 44,
+        "artifact": 31,
+        "emblem": 21,
+    }
+
+    for key in ("champions", "traits", "items", "augments"):
+        coll = full_demo[key]
+        cov = sum(1 for x in coll if x.get("viName")) / len(coll)
+        assert cov > 0.95, f"{key} viName coverage too low: {cov:.2%}"
+
+
+def test_full_demo_zero_template_leaks_and_relations(full_demo):
+    import re
+    raw = FULL_DEMO_JSON.read_text(encoding="utf-8")
+    assert not re.search(r"@[^@\s\"]+@", raw), "Unresolved @var@ placeholder found"
+    assert not re.search(r"%i:[^%\s\"]+%", raw, re.IGNORECASE), "Unresolved %i:...% token found"
+    assert not re.search(r"<br\s*/?>", raw, re.IGNORECASE), "Raw <br> tag found"
+    assert "—" not in raw, "Em-dash found in demo JSON"
+
+    champs = {c["id"]: c for c in full_demo["champions"]}
+    assert [u["id"] for u in champs["malzahar"].get("unlocksUnits", [])] == ["baron_nashor"]
+    assert set(u["id"] for u in champs["xayah"].get("unlocksUnits", [])) == {"wukong", "janna", "lee_sin"}
+    assert [u["id"] for u in champs["annie"].get("unlocksUnits", [])] == ["tibbers"]
+    assert [u["id"] for u in champs["ziggs"].get("unlocksUnits", [])] == ["kobuko"]
+
+    # 3 special traits (mystical_instrument, rising_star, superstar) are shop/augment traits with no fixed unit
+    special_empty_traits = {"mystical_instrument", "rising_star", "superstar"}
+    for t in full_demo["traits"]:
+        assert isinstance(t.get("units"), list), f"Trait {t['id']} missing roster list"
+        if t["id"] not in special_empty_traits:
+            assert len(t["units"]) >= 1, f"Trait {t['id']} missing roster"
+        assert isinstance(t.get("effects"), list), f"Trait {t['id']} missing effects"
+
+    items = {i["id"]: i for i in full_demo["items"]}
+    bow = items["recurve_bow"]
+    assert len(bow.get("crafts", [])) >= 8
+    assert any("Guinsoo" in x["name"] for x in bow["crafts"])
+
+    emblems = [i for i in full_demo["items"] if i["tier"] == "emblem"]
+    assert all(e.get("grantsTraitId") for e in emblems)
+
+    for sample in (champs["baron_nashor"], items["adaptive_helm"], full_demo["traits"][0], full_demo["augments"][0]):
+        assert sample["icon"].startswith("https://raw.communitydragon.org/latest/game/")
+        assert sample["icon"].endswith(".png")
+

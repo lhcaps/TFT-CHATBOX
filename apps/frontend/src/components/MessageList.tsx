@@ -18,6 +18,11 @@ interface MessageListProps {
   streamingCitations?: Record<string, StreamingCitation>;
   mode?: Mode;
   onSelectPrompt?: (prompt: string) => void;
+  onAddToBuilder?: (id: string) => void;
+  onAskCoach?: (name: string) => void;
+  onOpenCompInBuilder?: (compName: string, units: string[], items: string[]) => void;
+  onInspectEntity?: (query: string) => void;
+  uiLang?: 'en' | 'vi';
 }
 
 export function MessageList({
@@ -26,6 +31,11 @@ export function MessageList({
   streamingCitations = {},
   mode = 'rag',
   onSelectPrompt,
+  onAddToBuilder,
+  onAskCoach,
+  onOpenCompInBuilder,
+  onInspectEntity,
+  uiLang = 'en',
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -59,7 +69,7 @@ export function MessageList({
     <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-5">
       <div className="max-w-3xl mx-auto space-y-5">
         {messages.length === 0 && !isStreaming && (
-          <EmptyState mode={mode} onSelectPrompt={onSelectPrompt} />
+          <EmptyState mode={mode} lang={uiLang} onSelectPrompt={onSelectPrompt} />
         )}
 
         {messages.map((msg, i) => {
@@ -90,7 +100,14 @@ export function MessageList({
                   </div>
                 ) : (
                   <div className="text-[14.5px] leading-relaxed">
-                    <MessageContent content={msg.content} messageRole={msg.role} />
+                    <MessageContent
+                      content={msg.content}
+                      messageRole={msg.role}
+                      onAddToBuilder={onAddToBuilder}
+                      onAskCoach={onAskCoach}
+                      onOpenCompInBuilder={onOpenCompInBuilder}
+                      onInspectEntity={onInspectEntity}
+                    />
                   </div>
                 )}
 
@@ -190,21 +207,54 @@ export function MessageList({
   );
 }
 
-function EntityCardRenderer({ entity }: { entity: EntityCard }) {
+function EntityCardRenderer({
+  entity,
+  onAddToBuilder,
+  onAskCoach,
+  onInspectEntity,
+}: {
+  entity: EntityCard;
+  onAddToBuilder?: (id: string) => void;
+  onAskCoach?: (name: string) => void;
+  onInspectEntity?: (query: string) => void;
+}) {
   switch (entity.type) {
     case 'champion':
-      return <ChampionProfile champion={entity} />;
+      return (
+        <ChampionProfile
+          champion={entity}
+          onAddToBuilder={onAddToBuilder}
+          onAskCoach={onAskCoach}
+          onInspectEntity={onInspectEntity}
+        />
+      );
     case 'item':
-      return <ItemCard item={entity} />;
+      return <ItemCard item={entity} onInspectEntity={onInspectEntity} />;
     case 'trait':
-      return <TraitCard name={entity.name} count={entity.count} bonus={entity.bonus} />;
+      return (
+        <TraitCard
+          name={entity.name}
+          count={entity.count}
+          bonus={entity.bonus}
+          category={entity.category}
+          icon={entity.icon}
+          breakpoints={entity.breakpoints}
+          effects={entity.effects}
+          units={entity.units}
+          onInspectEntity={onInspectEntity}
+        />
+      );
     case 'augment':
       return (
         <AugmentCard
           name={entity.name}
           tier={entity.tier}
           effect={entity.effect}
+          icon={entity.icon}
+          isHero={entity.isHero}
+          isPrismaticTour={entity.isPrismaticTour}
           relatedChampions={entity.relatedChampions}
+          onInspectEntity={onInspectEntity}
         />
       );
     default:
@@ -247,7 +297,21 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   });
 }
 
-function MessageContent({ content, messageRole }: { content: string; messageRole?: string }) {
+function MessageContent({
+  content,
+  messageRole,
+  onAddToBuilder,
+  onAskCoach,
+  onOpenCompInBuilder,
+  onInspectEntity,
+}: {
+  content: string;
+  messageRole?: string;
+  onAddToBuilder?: (id: string) => void;
+  onAskCoach?: (name: string) => void;
+  onOpenCompInBuilder?: (compName: string, units: string[], items: string[]) => void;
+  onInspectEntity?: (query: string) => void;
+}) {
   if (messageRole === 'assistant' && hasCoachContent(content)) {
     const coach = parseCoachBlocks(content);
     if (coach.lines.length > 0 || coach.pivots.length > 0) {
@@ -258,7 +322,7 @@ function MessageContent({ content, messageRole }: { content: string; messageRole
               {renderInlineFormatting(coach.text)}
             </p>
           )}
-          <CoachLineOfPlay lines={coach.lines} pivots={coach.pivots} />
+          <CoachLineOfPlay lines={coach.lines} pivots={coach.pivots} onInspectEntity={onInspectEntity} />
         </div>
       );
     }
@@ -271,10 +335,26 @@ function MessageContent({ content, messageRole }: { content: string; messageRole
       {blocks.map((block, i) => {
         if (block.kind === 'comp') {
           const parsed = parseCompCard(block.raw);
-          if (parsed) return <CompCard key={i} {...parsed} />;
+          if (parsed) {
+            return (
+              <CompCard
+                key={i}
+                {...parsed}
+                onOpenInBuilder={onOpenCompInBuilder}
+              />
+            );
+          }
         }
         if (block.kind === 'entity' && block.entity) {
-          return <EntityCardRenderer key={i} entity={block.entity} />;
+          return (
+            <EntityCardRenderer
+              key={i}
+              entity={block.entity}
+              onAddToBuilder={onAddToBuilder}
+              onAskCoach={onAskCoach}
+              onInspectEntity={onInspectEntity}
+            />
+          );
         }
         return (
           <p

@@ -3,9 +3,10 @@ import type { LineOfPlay, PivotLine } from '../api/types';
 interface CoachLineOfPlayProps {
   lines: LineOfPlay[];
   pivots?: PivotLine[];
+  onInspectEntity?: (query: string) => void;
 }
 
-export function CoachLineOfPlay({ lines, pivots = [] }: CoachLineOfPlayProps) {
+export function CoachLineOfPlay({ lines, pivots = [], onInspectEntity }: CoachLineOfPlayProps) {
   if (lines.length === 0 && pivots.length === 0) return null;
 
   return (
@@ -42,12 +43,14 @@ export function CoachLineOfPlay({ lines, pivots = [] }: CoachLineOfPlayProps) {
                 <span className="text-ink-muted w-14 shrink-0">Items</span>
                 <div className="flex flex-wrap gap-1.5">
                   {line.items.map((item, j) => (
-                    <span
+                    <button
                       key={j}
-                      className="px-2 py-0.5 rounded border border-border bg-canvas text-ink"
+                      type="button"
+                      onClick={() => onInspectEntity?.(item)}
+                      className="px-2 py-0.5 rounded border border-border bg-canvas text-ink hover:text-amber-accent hover:border-amber-border transition-colors duration-150 cursor-pointer"
                     >
                       {item}
-                    </span>
+                    </button>
                   ))}
                 </div>
               </div>

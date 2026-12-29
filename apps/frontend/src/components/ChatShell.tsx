@@ -5,23 +5,41 @@ import { MessageList } from './MessageList';
 import { Composer } from './Composer';
 import { ModeTabs } from './ModeTabs';
 import { SuggestionChips } from './SuggestionChips';
+import { EntityBrowseStrip } from './EntityBrowseStrip';
+import { CoachSpotBar } from './CoachSpotBar';
+import { SquadBuilder, type BuilderState } from './SquadBuilder';
 import type { StreamingCitation } from '../api/chat';
-import type { Message, Mode, Session } from '../api/types';
+import type { CoachSpotState, Message, Mode, Session, UiLang, UiTab } from '../api/types';
+import type { Set19FullData } from '../demo/set19FullLoader';
 
 interface ChatShellProps {
   messages: Message[];
   isStreaming: boolean;
   streamingCitations: Record<string, StreamingCitation>;
   messagesLoading?: boolean;
-  onSend: (message: string) => void;
+  onSend: (message: string, opts?: { coachSpot?: CoachSpotState; importedBoardIds?: string[]; overrideMode?: Mode }) => void;
   onAbort: () => void;
   sessions: Session[];
   currentSession: Session | null;
   onNewSession: () => void;
   onSelectSession: (id: string) => void;
   onDeleteSession: (id: string) => void;
+  uiTab: UiTab;
+  onTabChange: (tab: UiTab) => void;
+  uiLang: UiLang;
   currentMode: Mode;
   onModeChange: (mode: Mode) => void;
+  set19Data: Set19FullData | null;
+  builderState: BuilderState;
+  onBuilderChange: (next: BuilderState) => void;
+  coachSpot: CoachSpotState;
+  onCoachSpotChange: (next: CoachSpotState) => void;
+  importedBoardIds: string[];
+  onClearImportedBoard: () => void;
+  onAddToBuilder: (id: string) => void;
+  onAskCoach: (name: string) => void;
+  onOpenCompInBuilder: (compName: string, units: string[], items: string[]) => void;
+  onSendBuilderToCoach: (unitIds: string[], componentIds: string[]) => void;
   error: string | null;
   onClearError: () => void;
   loading: boolean;
@@ -78,7 +96,7 @@ function SessionRows({
           >
             <span className="flex-1 truncate font-medium">{s.title ?? 'New conversation'}</span>
             <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-muted shrink-0">
-              {s.mode}
+              {s.mode === 'rag' ? 'codex' : s.mode}
             </span>
             <button
               type="button"
@@ -111,8 +129,22 @@ export function ChatShell({
   onNewSession,
   onSelectSession,
   onDeleteSession,
+  uiTab,
+  onTabChange,
+  uiLang,
   currentMode,
   onModeChange,
+  set19Data,
+  builderState,
+  onBuilderChange,
+  coachSpot,
+  onCoachSpotChange,
+  importedBoardIds,
+  onClearImportedBoard,
+  onAddToBuilder,
+  onAskCoach,
+  onOpenCompInBuilder,
+  onSendBuilderToCoach,
   error,
   onClearError,
   loading,
@@ -121,12 +153,32 @@ export function ChatShell({
 }: ChatShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [lastUserMessage, setLastUserMessage] = useState('');
-  const [activePreset, setActivePreset] = useState<string | null>(null);
 
   const handleShellSend = (message: string) => {
     setLastUserMessage(message);
-    onSend(message);
+    if (uiTab === 'coach') {
+      onSend(message, { coachSpot, importedBoardIds, overrideMode: 'coach' });
+    } else {
+      onSend(message);
+    }
   };
+
+  const handleEvaluateSpot = () => {
+    const prompt =
+      uiLang === 'vi'
+        ? `Đánh giá spot Vòng ${coachSpot.stage} · ${coachSpot.tempo} · ${coachSpot.playstyle}${importedBoardIds.length ? ` (${importedBoardIds.length} tướng từ Builder)` : ''}`
+        : `Evaluate spot Stage ${coachSpot.stage} · ${coachSpot.tempo} · ${coachSpot.playstyle}${importedBoardIds.length ? ` (${importedBoardIds.length} units from Builder)` : ''}`;
+    setLastUserMessage(prompt);
+    onSend(prompt, { coachSpot, importedBoardIds, overrideMode: 'coach' });
+  };
+
+  const handleInspectEntity = (query: string) => {
+    onTabChange('codex');
+    setLastUserMessage(query);
+    onSend(query, { overrideMode: 'rag' });
+  };
+
+  const directLlmActive = !isDemoMode && uiTab === 'codex' && currentMode === 'normal';
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-canvas text-ink">
@@ -142,7 +194,7 @@ export function ChatShell({
             size="sm"
           >
             <Plus className="w-4 h-4" strokeWidth={1.75} />
-            <span>New Chat</span>
+            <span>{uiLang === 'vi' ? 'Phiên mới' : 'New Chat'}</span>
           </Button>
         </div>
 
@@ -195,7 +247,7 @@ export function ChatShell({
                 size="sm"
               >
                 <Plus className="w-4 h-4" strokeWidth={1.75} />
-                <span>New Chat</span>
+                <span>{uiLang === 'vi' ? 'Phiên mới' : 'New Chat'}</span>
               </Button>
             </div>
 
@@ -218,26 +270,33 @@ export function ChatShell({
       {/* Main Column */}
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Workspace Sub-header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-3 sm:px-6 py-2.5 border-b border-border bg-sidebar/60">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-6 py-2 border-b border-border bg-sidebar/60">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              className="md:hidden p-1.5 -ml-1 rounded-md text-ink-secondary hover:text-ink hover:bg-elevated cursor-pointer"
+              className="md:hidden p-1.5 -ml-1 rounded-md text-ink-secondary hover:text-ink hover:bg-elevated cursor-pointer shrink-0"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open sessions sidebar"
             >
               <Menu className="w-4 h-4" strokeWidth={1.75} />
             </button>
-            <h1 className="text-sm font-medium text-ink truncate">
-              {currentSession?.title ?? 'Hexline'}
+            <h1 className="hidden sm:block text-sm font-medium text-ink truncate">
+              {uiTab === 'builder'
+                ? (uiLang === 'vi' ? 'Squad Builder · Set 19' : 'Squad Builder · Set 19')
+                : (currentSession?.title ?? 'Hexline')}
             </h1>
+            {uiTab === 'codex' && (
+              <span className="hidden lg:inline font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-muted shrink-0">
+                Graph + RRF
+              </span>
+            )}
           </div>
 
-          <ModeTabs value={currentMode} onChange={onModeChange} />
+          <ModeTabs value={uiTab} onChange={onTabChange} />
         </div>
 
         {/* Inline Error / Offline Recovery Banner */}
-        {error && (
+        {error && uiTab !== 'builder' && (
           <div className="shrink-0 flex flex-wrap items-center gap-2.5 px-3 sm:px-6 py-2 bg-danger-soft border-b border-danger/30 text-xs text-ink">
             <AlertCircle className="w-4 h-4 text-danger shrink-0" strokeWidth={1.75} />
             <span className="flex-1 min-w-[200px] leading-snug">{error}</span>
@@ -257,43 +316,92 @@ export function ChatShell({
           </div>
         )}
 
-        {/* Messages Area */}
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-          {messagesLoading && (
-            <div className="absolute inset-0 z-10 bg-canvas/90 p-6 space-y-4">
-              <div className="h-4 w-48 rounded bg-elevated animate-pulse" />
-              <div className="h-20 w-full max-w-2xl rounded-lg bg-surface animate-pulse" />
-              <div className="h-16 w-full max-w-xl rounded-lg bg-surface animate-pulse" />
+        {uiTab === 'builder' ? (
+          <SquadBuilder
+            data={set19Data}
+            lang={uiLang}
+            state={builderState}
+            onChange={onBuilderChange}
+            onSendToCoach={onSendBuilderToCoach}
+          />
+        ) : (
+          <>
+            {uiTab === 'codex' && (
+              <EntityBrowseStrip
+                data={set19Data}
+                lang={uiLang}
+                onSelectQuery={handleInspectEntity}
+              />
+            )}
+
+            {/* Messages Area */}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+              {messagesLoading && (
+                <div className="absolute inset-0 z-10 bg-canvas/90 p-6 space-y-4">
+                  <div className="h-4 w-48 rounded bg-elevated animate-pulse" />
+                  <div className="h-20 w-full max-w-2xl rounded-lg bg-surface animate-pulse" />
+                  <div className="h-16 w-full max-w-xl rounded-lg bg-surface animate-pulse" />
+                </div>
+              )}
+
+              <MessageList
+                messages={messages}
+                isStreaming={isStreaming}
+                streamingCitations={streamingCitations}
+                mode={uiTab === 'coach' ? 'coach' : currentMode}
+                uiLang={uiLang}
+                onSelectPrompt={handleShellSend}
+                onAddToBuilder={onAddToBuilder}
+                onAskCoach={onAskCoach}
+                onOpenCompInBuilder={onOpenCompInBuilder}
+                onInspectEntity={handleInspectEntity}
+              />
             </div>
-          )}
 
-          <MessageList
-            messages={messages}
-            isStreaming={isStreaming}
-            streamingCitations={streamingCitations}
-            mode={currentMode}
-            onSelectPrompt={handleShellSend}
-          />
-        </div>
+            {uiTab === 'coach' && (
+              <CoachSpotBar
+                spot={coachSpot}
+                onChange={onCoachSpotChange}
+                onEvaluate={handleEvaluateSpot}
+                data={set19Data}
+                lang={uiLang}
+                importedBoardIds={importedBoardIds}
+                onClearImportedBoard={onClearImportedBoard}
+                disabled={isStreaming}
+              />
+            )}
 
-        {/* Docked Suggestions above Composer so top cards are never obscured */}
-        {messages.length > 0 && (
-          <SuggestionChips
-            lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
-            onSelect={handleShellSend}
-          />
+            {uiTab === 'codex' && messages.length > 0 && (
+              <SuggestionChips
+                lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
+                lang={uiLang}
+                onSelect={handleShellSend}
+              />
+            )}
+
+            <Composer
+              onSend={handleShellSend}
+              onAbort={onAbort}
+              isStreaming={isStreaming}
+              disabled={isStreaming}
+              data={set19Data}
+              lang={uiLang}
+              enableAutocomplete={uiTab === 'codex'}
+              showDirectLlmToggle={!isDemoMode && uiTab === 'codex'}
+              directLlm={directLlmActive}
+              onToggleDirectLlm={() => onModeChange(directLlmActive ? 'rag' : 'normal')}
+              placeholder={
+                uiTab === 'coach'
+                  ? (uiLang === 'vi'
+                      ? 'Mô tả thêm về máu, vàng hoặc đối thủ...'
+                      : 'Add lobby notes (HP, gold, contested)...')
+                  : (uiLang === 'vi'
+                      ? 'Tra cứu 94 tướng, tộc, đồ, lõi...'
+                      : 'Search 94 units, traits, items, augments...')
+              }
+            />
+          </>
         )}
-
-        {/* Composer */}
-        <Composer
-          onSend={handleShellSend}
-          onAbort={onAbort}
-          isStreaming={isStreaming}
-          disabled={isStreaming}
-          coachMode={currentMode === 'coach'}
-          activePreset={activePreset}
-          onPresetChange={setActivePreset}
-        />
       </main>
     </div>
   );

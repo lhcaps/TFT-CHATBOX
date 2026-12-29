@@ -4,7 +4,7 @@ import { listSessions, createSession, deleteSession, getSessionMessages, getSess
 import { INITIAL_DEMO_SESSIONS, type DemoSessionBundle } from '../demo/demoData';
 import type { AppMode } from '../lib/featureFlags';
 
-const DEMO_STORAGE_KEY = 'hexline_demo_sessions_set19_v2';
+const DEMO_STORAGE_KEY = 'hexline_demo_sessions_set19_v3';
 
 function loadDemoBundles(): DemoSessionBundle[] {
   if (typeof window === 'undefined') return INITIAL_DEMO_SESSIONS;

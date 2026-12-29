@@ -1,5 +1,7 @@
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 export type Mode = 'normal' | 'rag' | 'coach';
+export type UiTab = 'codex' | 'coach' | 'builder';
+export type UiLang = 'en' | 'vi';
 
 export interface Citation {
   id: string;
@@ -36,7 +38,7 @@ export interface ChatOptions {
   mode: Mode;
   stream?: boolean;
   signal?: AbortSignal;
-  entityFilter?: string;  // RAG2-01: 'champion' | 'item' | 'trait' | 'augment' | 'system'
+  entityFilter?: string;
 }
 
 export type SSEEventType =
@@ -44,9 +46,9 @@ export type SSEEventType =
   | 'done'
   | 'usage'
   | 'citation'
-  | 'citation_start'   // RAG2-03: citation metadata at stream start (no content)
-  | 'citation_progress' // RAG2-03: citation content preview during stream
-  | 'citation_end'    // RAG2-03: final citation with full text + score
+  | 'citation_start'
+  | 'citation_progress'
+  | 'citation_end'
   | 'error'
   | 'entity_card';
 
@@ -55,12 +57,19 @@ export interface SSEEvent {
   data: Record<string, unknown>;
 }
 
+// ─── Coach Spot State ──────────────────────────────────────────────────────────
+
+export interface CoachSpotState {
+  stage: '2-1' | '3-2' | '4-2' | '5-1';
+  tempo: 'win' | 'loss' | 'low_hp' | 'rich' | 'contested';
+  playstyle: 'fast8' | 'reroll' | 'flex' | 'cap7';
+  components: string[];
+}
+
 // ─── Entity Card Types ─────────────────────────────────────────────────────────
 
-/** Entity types that can appear as inline cards */
 export type EntityType = 'champion' | 'item' | 'trait' | 'augment';
 
-/** Champion base stats from CommunityDragon */
 export interface ChampionStats {
   hp?: number | null;
   ad?: number;
@@ -69,58 +78,108 @@ export interface ChampionStats {
   mr?: number;
   mana?: string;
   range?: number;
+  critChance?: number;
+  critMultiplier?: number;
 }
 
-/** Set 19 Champion Unlock requirement */
 export interface ChampionUnlock {
   reqLevel?: number | null;
   category?: string;
   quest: string;
 }
 
-/** Champion entity marker */
+export interface ChampionScalingItem {
+  label: string;
+  values: string;
+}
+
+export interface ChampionCatalystLink {
+  id: string;
+  name: string;
+  cost: number;
+  icon?: string;
+  reqLevel?: number | null;
+  quest?: string;
+}
+
 export interface ChampionEntity {
   type: 'champion';
+  id?: string;
   name: string;
   cost: number;
   traits: Array<{ name: string; count: number }>;
   ability: string;
   role: 'carry' | 'tank' | 'support' | 'flex';
+  rawRole?: string;
+  icon?: string;
   stats?: ChampionStats;
+  abilityScaling?: ChampionScalingItem[];
+  specialNote?: string;
   unlock?: ChampionUnlock;
+  unlocksUnits?: ChampionCatalystLink[];
 }
 
-/** Item entity marker */
+export interface ItemCraftLink {
+  id: string;
+  name: string;
+  tier: 'combined' | 'emblem';
+  partnerName: string;
+  icon?: string;
+}
+
 export interface ItemEntity {
   type: 'item';
+  id?: string;
   name: string;
-  category: 'AD' | 'AP' | 'Tank' | 'Support';
+  tier?: 'component' | 'combined' | 'radiant' | 'artifact' | 'emblem';
+  category: 'AD' | 'AP' | 'Tank' | 'Support' | 'Emblem';
+  icon?: string;
   stats: string[];
   effect: string;
   recipe?: string[];
+  crafts?: ItemCraftLink[];
+  bestHolders?: string[];
 }
 
-/** Trait entity marker */
+export interface TraitEffectSummary {
+  minUnits: number;
+  text: string;
+}
+
+export interface TraitUnitChip {
+  id: string;
+  name: string;
+  cost: number;
+  icon?: string;
+}
+
 export interface TraitEntity {
   type: 'trait';
+  id?: string;
   name: string;
+  category?: string;
+  icon?: string;
   count: number;
+  breakpoints?: number[];
   bonus: string;
+  effects?: TraitEffectSummary[];
+  units?: TraitUnitChip[];
 }
 
-/** Augment entity marker */
 export interface AugmentEntity {
   type: 'augment';
+  id?: string;
   name: string;
   tier: 'Silver' | 'Gold' | 'Prismatic';
+  icon?: string;
+  isHero?: boolean;
+  isPrismaticTour?: boolean;
   effect: string;
   relatedChampions?: string[];
 }
 
-/** Union of all entity card types */
 export type EntityCard = ChampionEntity | ItemEntity | TraitEntity | AugmentEntity;
 
-/** Content block for MessageContent rendering */
 export interface ContentBlock {
   kind: 'text' | 'comp' | 'entity';
   raw: string;
@@ -129,7 +188,6 @@ export interface ContentBlock {
 
 // ─── Coach Types ───────────────────────────────────────────────────────────────
 
-/** Coach line of play */
 export interface LineOfPlay {
   name: string;
   econ?: string;
@@ -138,14 +196,12 @@ export interface LineOfPlay {
   risk?: string;
 }
 
-/** Coach pivot fallback */
 export interface PivotLine {
   name: string;
   timing: string;
   transferable?: string;
 }
 
-/** Suggestion chip data */
 export interface Suggestion {
   text: string;
   type: 'champion' | 'item' | 'trait' | 'augment' | 'general';

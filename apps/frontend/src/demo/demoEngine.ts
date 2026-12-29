@@ -1,30 +1,83 @@
-import type { Mode } from '../api/types';
-import { DEMO_CITATIONS, SET19_META_COMPS } from './demoData';
+import type { CoachSpotState, Mode, UiLang } from '../api/types';
 import {
-  SET19_CHAMPIONS,
-  SET19_ITEMS,
-  SET19_PATCH_DELTAS,
-  SET19_PRISMATIC_QUESTS,
-  SET19_TRAITS,
-  type Set19ChampionRecord,
-  type Set19ItemRecord,
-  type Set19TraitRecord,
-} from './set19Index';
+  DEMO_CITATIONS,
+  SET19_META_COMP_DEFS,
+  formatMetaCompMarkdown,
+  type MetaCompDef,
+} from './demoData';
+import {
+  loadSet19FullData,
+  type Set19AugmentFull,
+  type Set19ChampionFull,
+  type Set19FullData,
+  type Set19ItemFull,
+  type Set19TraitFull,
+} from './set19FullLoader';
 
 interface DemoResponsePlan {
   text: string;
   citations: Array<typeof DEMO_CITATIONS[keyof typeof DEMO_CITATIONS]>;
 }
 
-const SET19_NAME_SET = new Set(SET19_CHAMPIONS.map((c) => normalizeTerm(c.name)));
-
-function normalizeTerm(raw: string): string {
+/** Strip Vietnamese diacritics & normalize spacing/punctuation for resilient bilingual matching. */
+export function normalizeQuery(raw: string): string {
   return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
     .toLowerCase()
     .replace(/['’`]/g, '')
     .replace(/[^a-z0-9\s/-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+const VI_KEYWORDS = [
+  'doi hinh',
+  'tuong',
+  'trang bi',
+  'ghep',
+  'mo khoa',
+  'loi',
+  'manh',
+  'so sanh',
+  'chi so',
+  'cap nhat',
+  'xoay bai',
+  'xep doi hinh',
+  'cung go',
+  'nuoc mat',
+  'gay qua kho',
+  'mu thich nghi',
+  'anh sang',
+  'kim cuong',
+  'phap su',
+  'anh hung',
+  'build do',
+  'do gi',
+  'nhung do',
+  'manh nhat',
+  'cach mo',
+  'co nen',
+  'nen choi',
+  'hay khong',
+  'kiem b',
+  'dai khong lo',
+  'ao choang',
+  'giap luoi',
+  'gang dau tap',
+  'xeng vang',
+  'chao vang',
+];
+
+export function detectLang(query: string, uiLang: UiLang = 'en'): UiLang {
+  if (VI_DIACRITIC_RE.test(query)) return 'vi';
+  const norm = normalizeQuery(query);
+  if (VI_KEYWORDS.some((kw) => norm.includes(kw))) return 'vi';
+  return uiLang;
 }
 
 function escapeRegExp(s: string): string {
@@ -50,38 +103,152 @@ const CHAMP_ALIASES: Record<string, string[]> = {
   akali_true_damage: ['true damage akali', 'td akali', 'akali true damage'],
 };
 
-function findMatchingChampions(query: string): Set19ChampionRecord[] {
-  const norm = normalizeTerm(query);
-
-  // Explicit dual-Akali disambiguation first
+function findMatchingChampions(norm: string, data: Set19FullData): Set19ChampionFull[] {
   if (hasWholeTerm(norm, 'kda akali') || hasWholeTerm(norm, 'k/da akali') || hasWholeTerm(norm, 'akali kda')) {
-    return SET19_CHAMPIONS.filter((c) => c.id === 'akali_kda');
+    return data.champions.filter((c) => c.id === 'akali_kda');
   }
   if (hasWholeTerm(norm, 'true damage akali') || hasWholeTerm(norm, 'td akali') || hasWholeTerm(norm, 'akali true damage')) {
-    return SET19_CHAMPIONS.filter((c) => c.id === 'akali_true_damage');
+    return data.champions.filter((c) => c.id === 'akali_true_damage');
   }
 
-  // Sort longest term first so multi-word names match accurately
-  const candidates: Array<{ term: string; champ: Set19ChampionRecord }> = [];
-  for (const c of SET19_CHAMPIONS) {
-    candidates.push({ term: normalizeTerm(c.displayName), champ: c });
-    candidates.push({ term: normalizeTerm(c.name), champ: c });
-    const aliases = CHAMP_ALIASES[c.id] ?? [];
-    for (const a of aliases) candidates.push({ term: normalizeTerm(a), champ: c });
+  const candidates: Array<{ term: string; champ: Set19ChampionFull }> = [];
+  for (const c of data.champions) {
+    candidates.push({ term: normalizeQuery(c.displayName), champ: c });
+    candidates.push({ term: normalizeQuery(c.name), champ: c });
+    const vn = normalizeQuery(c.viName);
+    if (vn && vn !== normalizeQuery(c.name)) {
+      candidates.push({ term: vn, champ: c });
+    }
+    for (const a of CHAMP_ALIASES[c.id] ?? []) {
+      candidates.push({ term: normalizeQuery(a), champ: c });
+    }
   }
   candidates.sort((a, b) => b.term.length - a.term.length);
 
-  const found: Set19ChampionRecord[] = [];
-  const seenIds = new Set<string>();
+  const found: Set19ChampionFull[] = [];
+  const seen = new Set<string>();
   for (const { term, champ } of candidates) {
-    if (seenIds.has(champ.id)) continue;
-    if (term.length < 2) continue;
+    if (seen.has(champ.id) || term.length < 2) continue;
+    // Guard against matching "baron" when user only wrote "nashor's tooth"
+    if (term === 'baron' && norm.includes('nashors tooth')) continue;
     if (hasWholeTerm(norm, term)) {
       found.push(champ);
-      seenIds.add(champ.id);
+      seen.add(champ.id);
     }
   }
   return found;
+}
+
+function findMatchingItems(norm: string, data: Set19FullData): Set19ItemFull[] {
+  const candidates: Array<{ term: string; item: Set19ItemFull; exactLen: number }> = [];
+  for (const it of data.items) {
+    const en = normalizeQuery(it.name);
+    const vi = normalizeQuery(it.viName);
+    if (en.length >= 4) candidates.push({ term: en, item: it, exactLen: en.length });
+    if (vi.length >= 4 && vi !== en) candidates.push({ term: vi, item: it, exactLen: vi.length });
+  }
+  // Common English & Vietnamese item shorthands
+  const aliases: Array<[string, string]> = [
+    ['d-claw', 'dragon_s_claw'],
+    ['dclaw', 'dragon_s_claw'],
+    ['vuot rong', 'dragon_s_claw'],
+    ['ragblade', 'guinsoo_s_rageblade'],
+    ['rageblade', 'guinsoo_s_rageblade'],
+    ['cuong dao', 'guinsoo_s_rageblade'],
+    ['nanh nashor', 'nashor_s_tooth'],
+    ['nashors', 'nashor_s_tooth'],
+    ['giap mau', 'warmog_s_armor'],
+    ['mu thich nghi anh sang', 'radiant_adaptive_helm'],
+    ['mu thich nghi', 'adaptive_helm'],
+    ['vo cuc kiem', 'infinity_edge'],
+    ['huyet kiem', 'bloodthirster'],
+    ['gang bao thach', 'jeweled_gauntlet'],
+    ['mu phu thuy', 'rabadon_s_deathcap'],
+    ['cung go', 'recurve_bow'],
+    ['nuoc mat', 'tear_of_the_goddess'],
+    ['gay qua kho', 'needlessly_large_rod'],
+    ['kiem bf', 'b_f_sword'],
+    ['kiem b f', 'b_f_sword'],
+    ['ao choang bac', 'negatron_cloak'],
+    ['dai khong lo', 'giant_s_belt'],
+    ['giap luoi', 'chain_vest'],
+    ['gang dau tap', 'sparring_gloves'],
+    ['xeng vang', 'spatula'],
+    ['chao vang', 'frying_pan'],
+  ];
+  for (const [alias, id] of aliases) {
+    const found = data.items.find((i) => i.id === id);
+    if (found) candidates.push({ term: alias, item: found, exactLen: alias.length });
+  }
+
+  // Prefer longer matches (so "Mũ Thích Nghi Ánh Sáng" beats "Mũ Thích Nghi")
+  candidates.sort((a, b) => b.exactLen - a.exactLen);
+
+  const out: Set19ItemFull[] = [];
+  const seen = new Set<string>();
+  for (const c of candidates) {
+    if (seen.has(c.item.id)) continue;
+    if (hasWholeTerm(norm, c.term)) {
+      out.push(c.item);
+      seen.add(c.item.id);
+    }
+  }
+  return out;
+}
+
+function findMatchingTraits(norm: string, data: Set19FullData): Set19TraitFull[] {
+  const candidates: Array<{ term: string; trait: Set19TraitFull }> = [];
+  for (const t of data.traits) {
+    const en = normalizeQuery(t.name);
+    const vi = normalizeQuery(t.viName);
+    if (en.length >= 3) candidates.push({ term: en, trait: t });
+    if (vi.length >= 3 && vi !== en) candidates.push({ term: vi, trait: t });
+  }
+  candidates.sort((a, b) => b.term.length - a.term.length);
+  const out: Set19TraitFull[] = [];
+  const seen = new Set<string>();
+  for (const { term, trait } of candidates) {
+    if (seen.has(trait.id)) continue;
+    if (hasWholeTerm(norm, term)) {
+      out.push(trait);
+      seen.add(trait.id);
+    }
+  }
+  return out;
+}
+
+function findMatchingAugments(norm: string, data: Set19FullData): Set19AugmentFull[] {
+  if (norm.includes('prismatic tour') || (norm.includes('kim cuong') && (norm.includes('loi') || norm.includes('tour') || norm.includes('augment')))) {
+    return data.augments.filter((a) => a.isPrismaticTour).slice(0, 6);
+  }
+  if (norm.includes('hero augment') || norm.includes('loi anh hung') || norm.includes('loi tuong')) {
+    return data.augments.filter((a) => a.isHero).slice(0, 6);
+  }
+  const scored: Array<{ aug: Set19AugmentFull; score: number }> = [];
+  for (const a of data.augments) {
+    const en = normalizeQuery(a.name);
+    const vi = normalizeQuery(a.viName);
+    if (en.length >= 5 && hasWholeTerm(norm, en)) {
+      scored.push({ aug: a, score: 100 + en.length });
+    } else if (vi.length >= 5 && hasWholeTerm(norm, vi)) {
+      scored.push({ aug: a, score: 100 + vi.length });
+    }
+  }
+  if (scored.length > 0) {
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, 6).map((s) => s.aug);
+  }
+  // Category search when user asks specifically for augments/lõi
+  if (norm.includes('augment') || hasWholeTerm(norm, 'loi')) {
+    const tokens = norm.split(' ').filter((w) => w.length >= 3 && !['loi', 'augment', 'augments', 'kim', 'cuong', 'vang', 'bac', 'tim', 'cho', 'xem', 'tim'].includes(w));
+    if (tokens.length === 0) return data.augments.filter((a) => a.isPrismaticTour || a.isHero).slice(0, 6);
+    const fuzzy = data.augments.filter((a) => {
+      const hay = `${normalizeQuery(a.name)} ${normalizeQuery(a.viName)} ${normalizeQuery(a.desc)} ${normalizeQuery(a.viDesc)}`;
+      return tokens.every((tk) => hay.includes(tk));
+    });
+    return fuzzy.slice(0, 6);
+  }
+  return [];
 }
 
 type Archetype = 'fighter' | 'marksman' | 'mage' | 'assassin' | 'support';
@@ -104,23 +271,19 @@ const OUT_OF_SET_CANDIDATES: Array<{ name: string; archetype: Archetype }> = [
   { name: 'Nautilus', archetype: 'fighter' },
   { name: 'Sejuani', archetype: 'fighter' },
   { name: 'Hecarim', archetype: 'fighter' },
-  { name: 'Kled', archetype: 'fighter' },
   { name: 'Urgot', archetype: 'fighter' },
   { name: 'Trundle', archetype: 'fighter' },
-  { name: 'Rammus', archetype: 'fighter' },
   { name: 'Maokai', archetype: 'fighter' },
-  { name: 'Cho\'Gath', archetype: 'fighter' },
+  { name: "Cho'Gath", archetype: 'fighter' },
   { name: 'Tahm Kench', archetype: 'fighter' },
   { name: 'Blitzcrank', archetype: 'fighter' },
   { name: 'Caitlyn', archetype: 'marksman' },
   { name: 'Kalista', archetype: 'marksman' },
   { name: 'Sivir', archetype: 'marksman' },
   { name: 'Twitch', archetype: 'marksman' },
-  { name: 'Kog\'Maw', archetype: 'marksman' },
+  { name: "Kog'Maw", archetype: 'marksman' },
   { name: 'Kindred', archetype: 'marksman' },
   { name: 'Smolder', archetype: 'marksman' },
-  { name: 'Nilah', archetype: 'marksman' },
-  { name: 'Jayce', archetype: 'marksman' },
   { name: 'Orianna', archetype: 'mage' },
   { name: 'Viktor', archetype: 'mage' },
   { name: 'Azir', archetype: 'mage' },
@@ -128,17 +291,11 @@ const OUT_OF_SET_CANDIDATES: Array<{ name: string; archetype: Archetype }> = [
   { name: 'Veigar', archetype: 'mage' },
   { name: 'Brand', archetype: 'mage' },
   { name: 'LeBlanc', archetype: 'mage' },
-  { name: 'Kassadin', archetype: 'mage' },
   { name: 'Hwei', archetype: 'mage' },
   { name: 'Heimerdinger', archetype: 'mage' },
-  { name: 'Aurelion Sol', archetype: 'mage' },
   { name: 'Karma', archetype: 'mage' },
   { name: 'Morgana', archetype: 'mage' },
   { name: 'Zyra', archetype: 'mage' },
-  { name: 'Vel\'Koz', archetype: 'mage' },
-  { name: 'Cassiopeia', archetype: 'mage' },
-  { name: 'Lissandra', archetype: 'mage' },
-  { name: 'Anivia', archetype: 'mage' },
   { name: 'Zed', archetype: 'assassin' },
   { name: 'Talon', archetype: 'assassin' },
   { name: 'Shaco', archetype: 'assassin' },
@@ -146,79 +303,46 @@ const OUT_OF_SET_CANDIDATES: Array<{ name: string; archetype: Archetype }> = [
   { name: 'Diana', archetype: 'assassin' },
   { name: 'Fizz', archetype: 'assassin' },
   { name: 'Master Yi', archetype: 'assassin' },
-  { name: 'Nocturne', archetype: 'assassin' },
-  { name: 'Kha\'Zix', archetype: 'assassin' },
   { name: 'Soraka', archetype: 'support' },
   { name: 'Nami', archetype: 'support' },
   { name: 'Milio', archetype: 'support' },
   { name: 'Zilean', archetype: 'support' },
-  { name: 'Ivern', archetype: 'support' },
-  { name: 'Renekton', archetype: 'fighter' }, // Dynamically excluded below because Renekton IS in Set 19!
 ];
 
-// Dynamically exclude every real Set 19 champion so zero false out-of-set warnings happen
-const VERIFIED_OUT_OF_SET = OUT_OF_SET_CANDIDATES.filter(
-  (item) => !SET19_NAME_SET.has(normalizeTerm(item.name)),
-);
-
-const ARCHETYPE_ALTERNATIVES: Record<Archetype, Array<{ name: string; why: string }>> = {
+const ARCHETYPE_ALTS: Record<Archetype, Array<{ name: string; en: string; vi: string }>> = {
   fighter: [
-    { name: 'Dr. Mundo', why: '5-cost Manager/Record Mogul tank buffed in Patch 19.2 (65 Armor/MR)' },
-    { name: 'Renekton', why: '2-cost Beach Pop/Frontman AD tank scaling max HP with Crocodile Rock' },
-    { name: 'Yasuo', why: '4-cost True Damage/Slayer melee fighter carrying into Smeech boards' },
+    { name: 'Dr. Mundo', en: '5-cost tank buffed in Patch 19.2 (65 ARM/MR).', vi: 'Đỡ đòn 5-tiền được buff ở 19.2 (65 Giáp/Kháng phép).' },
+    { name: 'Renekton', en: '2-cost Beach Pop/Frontman AD tank scaling max HP.', vi: 'Đỡ đòn 2-tiền Beach Pop/Frontman tăng Máu tối đa.' },
+    { name: 'Yasuo', en: '4-cost True Damage/Slayer fighter bridging into Smeech.', vi: 'Đấu sĩ 4-tiền True Damage/Slayer xoay lên Smeech.' },
   ],
   marksman: [
-    { name: 'Jinx', why: '4-cost Ionic Spark/Hitmaker premier AD carry (unlock at Level 7)' },
-    { name: 'Aphelios', why: '5-cost Heartsteel AD carry buffed in Patch 19.2 (Base AD 65)' },
-    { name: 'Kai\'Sa', why: '3-cost K/DA/Trickshot tempo carry bridging into K/DA Akali' },
+    { name: 'Jinx', en: '4-cost Ionic Spark/Hitmaker premier AD carry (Lv7 unlock).', vi: 'Xạ thủ 4-tiền Ionic Spark/Hitmaker (mở khóa ở Cấp 7).' },
+    { name: 'Aphelios', en: '5-cost Heartsteel AD carry buffed in 19.2 (AD 65).', vi: 'Chủ lực AD 5-tiền Heartsteel được buff 19.2 (AD 65).' },
+    { name: "Kai'Sa", en: '3-cost K/DA/Trickshot tempo carry.', vi: 'Chủ lực 3-tiền K/DA/Trickshot giữ nhịp giữa trận.' },
   ],
   mage: [
-    { name: 'Malzahar', why: '3-cost Composer/Prodigy engine unlocking 7-cost Baron Nashor' },
-    { name: 'Ahri', why: '4-cost K/DA/Choreographer backline AP carry' },
-    { name: 'Aurora', why: '4-cost Ionic Spark/Renegade AP flex carry' },
+    { name: 'Malzahar', en: '3-cost Composer unlocking 7-cost Baron Nashor.', vi: 'Nhạc Trưởng 3-tiền mở khóa Baron Nashor 7-tiền.' },
+    { name: 'Ahri', en: '4-cost K/DA/Choreographer backline AP carry.', vi: 'Chủ lực phép 4-tiền K/DA/Choreographer.' },
+    { name: 'Aurora', en: '4-cost Ionic Spark/Renegade AP flex carry.', vi: 'Pháp sư 4-tiền Ionic Spark/Renegade linh hoạt.' },
   ],
   assassin: [
-    { name: 'Akali (K/DA)', why: '5-cost K/DA AD reaper unlock (12 unique K/DA stars)' },
-    { name: 'Evelynn', why: '3-cost K/DA/Renegade AP diver' },
-    { name: 'Smeech', why: '7-cost Jazz/Slayer capstone buffed in Patch 19.2' },
+    { name: 'Akali (K/DA)', en: '5-cost K/DA AD reaper (12 unique K/DA stars).', vi: 'Sát thủ 5-tiền K/DA (12 cấp sao K/DA độc nhất).' },
+    { name: 'Evelynn', en: '3-cost K/DA/Renegade AP diver.', vi: 'Đấu sĩ phép 3-tiền K/DA/Renegade.' },
+    { name: 'Smeech', en: '7-cost Jazz/Slayer capstone buffed in 19.2.', vi: 'Tướng 7-tiền Jazz/Slayer được buff ở 19.2.' },
   ],
   support: [
-    { name: 'Sona', why: '7-cost Untargetable Producer/Collab utility capstone (Level 10)' },
-    { name: 'Lulu', why: '2-cost Hyperpop caster unlock' },
-    { name: 'Thresh', why: '4-cost Classical utility tank unlock' },
+    { name: 'Sona', en: '7-cost Untargetable Producer (Level 10 Collab unlock).', vi: 'Producer 7-tiền không bị chọn mục tiêu (Cấp 10 Collab).' },
+    { name: 'Lulu', en: '2-cost Hyperpop caster unlock.', vi: 'Pháp sư hỗ trợ 2-tiền Hyperpop.' },
+    { name: 'Thresh', en: '4-cost Classical utility tank unlock.', vi: 'Đỡ đòn khống chế 4-tiền Classical.' },
   ],
 };
 
-function findOutOfSetChampion(query: string): { name: string; archetype: Archetype } | null {
-  const norm = normalizeTerm(query);
-  for (const cand of VERIFIED_OUT_OF_SET) {
-    if (hasWholeTerm(norm, normalizeTerm(cand.name))) return cand;
-  }
-  return null;
-}
-
-function findMatchingItem(query: string): Set19ItemRecord | null {
-  const norm = normalizeTerm(query);
-  const sorted = [...SET19_ITEMS].sort((a, b) => b.name.length - a.name.length);
-  for (const item of sorted) {
-    const t = normalizeTerm(item.name);
-    if (t.length >= 4 && hasWholeTerm(norm, t)) return item;
-  }
-  if (hasWholeTerm(norm, 'd-claw') || hasWholeTerm(norm, 'dclaw')) {
-    return SET19_ITEMS.find((i) => i.id === 'dragons_claw') ?? null;
-  }
-  if (hasWholeTerm(norm, 'nashor')) {
-    return SET19_ITEMS.find((i) => i.id === 'nashors_tooth') ?? null;
-  }
-  return null;
-}
-
-function findMatchingTrait(query: string): Set19TraitRecord | null {
-  const norm = normalizeTerm(query);
-  const sorted = [...SET19_TRAITS].sort((a, b) => b.name.length - a.name.length);
-  for (const trait of sorted) {
-    const t = normalizeTerm(trait.name);
-    if (t.length >= 3 && hasWholeTerm(norm, t)) return trait;
+function findOutOfSetChampion(norm: string, data: Set19FullData): { name: string; archetype: Archetype } | null {
+  const realNames = new Set(data.champions.map((c) => normalizeQuery(c.name)));
+  for (const cand of OUT_OF_SET_CANDIDATES) {
+    const cn = normalizeQuery(cand.name);
+    if (realNames.has(cn)) continue;
+    if (hasWholeTerm(norm, cn)) return cand;
   }
   return null;
 }
@@ -234,95 +358,295 @@ function recommendItemsForRole(rawRole: string): string[] {
   return ['Adaptive Helm', 'Bloodthirster', "Titan's Resolve"];
 }
 
-function findTraitPartners(champ: Set19ChampionRecord): string[] {
-  const partners = SET19_CHAMPIONS.filter(
-    (other) => other.id !== champ.id && other.traits.some((t) => champ.traits.includes(t)),
-  );
-  // Prioritize higher-cost synergy partners on the same band/class
-  partners.sort((a, b) => {
-    const sharedA = a.traits.filter((t) => champ.traits.includes(t)).length;
-    const sharedB = b.traits.filter((t) => champ.traits.includes(t)).length;
-    if (sharedB !== sharedA) return sharedB - sharedA;
-    return b.cost - a.cost;
-  });
-  return partners.slice(0, 4).map((p) => `${p.displayName} (${p.cost}c)`);
-}
-
-function buildChampionEntityJson(champ: Set19ChampionRecord): string {
+function buildChampionEntityJson(c: Set19ChampionFull, lang: UiLang): string {
+  const name = lang === 'vi' ? c.viName : c.displayName;
+  const traits = (lang === 'vi' ? c.viTraits : c.traits).map((t) => ({ name: t, count: 1 }));
   const payload: Record<string, unknown> = {
     type: 'champion',
-    name: champ.displayName,
-    cost: champ.cost,
-    traits: champ.traits.map((t) => ({ name: t, count: 1 })),
-    ability: champ.id === 'sona' ? 'Untargetable Producer (hp: None in client)' : champ.ability,
-    role: champ.cardRole,
+    id: c.id,
+    name,
+    cost: c.cost,
+    traits,
+    ability: lang === 'vi'
+      ? (c.abilityViDesc ? `${c.abilityViName}: ${c.abilityViDesc.slice(0, 140)}` : c.abilitySummary)
+      : (c.abilityDesc ? `${c.abilityName}: ${c.abilityDesc.slice(0, 140)}` : c.abilitySummary),
+    role: c.cardRole,
+    rawRole: c.role,
+    icon: c.icon,
     stats: {
-      hp: champ.stats.hp,
-      ad: champ.stats.ad,
-      as: champ.stats.as,
-      armor: champ.stats.armor,
-      mr: champ.stats.mr,
-      mana: champ.stats.mana,
-      range: champ.stats.range,
+      hp: c.stats.hp,
+      ad: c.stats.ad,
+      as: c.stats.as,
+      armor: c.stats.armor,
+      mr: c.stats.mr,
+      mana: c.stats.mana,
+      range: c.stats.range,
+      critChance: c.stats.critChance,
     },
+    abilityScaling: c.abilityScaling,
   };
-  if (champ.unlock) {
+  if (c.specialNote || c.specialNoteVi) {
+    payload.specialNote = lang === 'vi' ? c.specialNoteVi : c.specialNote;
+  }
+  if (c.unlock) {
     payload.unlock = {
-      reqLevel: champ.unlock.reqLevel,
-      category: champ.unlock.category,
-      quest: champ.unlock.quest,
+      reqLevel: c.unlock.reqLevel,
+      category: c.unlock.category,
+      quest: lang === 'vi' ? c.unlock.questVi : c.unlock.quest,
     };
+  }
+  if (c.unlocksUnits && c.unlocksUnits.length > 0) {
+    payload.unlocksUnits = c.unlocksUnits.map((u) => ({
+      id: u.id,
+      name: lang === 'vi' ? u.viName : u.name,
+      cost: u.cost,
+      icon: u.icon,
+      reqLevel: u.reqLevel,
+      quest: lang === 'vi' ? u.questVi : u.quest,
+    }));
   }
   return JSON.stringify(payload);
 }
 
-function getPatchNotesForChampion(champId: string): string[] {
+function buildItemEntityJson(it: Set19ItemFull, lang: UiLang, data: Set19FullData): string {
+  const bestHolders = data.champions
+    .filter((c) => {
+      if (it.category === 'Tank') return c.cardRole === 'tank';
+      if (it.category === 'AP') return c.role.toLowerCase().startsWith('ap');
+      if (it.category === 'AD') return c.role.toLowerCase().startsWith('ad') && c.cardRole === 'carry';
+      return c.cost >= 4;
+    })
+    .sort((a, b) => b.cost - a.cost)
+    .slice(0, 3)
+    .map((c) => (lang === 'vi' ? c.viName : c.displayName));
+
+  const payload: Record<string, unknown> = {
+    type: 'item',
+    id: it.id,
+    name: lang === 'vi' ? it.viName : it.name,
+    tier: it.tier,
+    category: it.category,
+    icon: it.icon,
+    stats: it.stats,
+    effect: (lang === 'vi' ? it.viDesc || it.desc : it.desc).slice(0, 220),
+    recipe: lang === 'vi' ? it.viRecipe : it.recipe,
+    bestHolders,
+  };
+  if (it.crafts && it.crafts.length > 0) {
+    payload.crafts = it.crafts.map((cr) => ({
+      id: cr.id,
+      name: lang === 'vi' ? cr.viName : cr.name,
+      tier: cr.tier,
+      partnerName: lang === 'vi' ? cr.partnerViName : cr.partnerName,
+      icon: cr.icon,
+    }));
+  }
+  return JSON.stringify(payload);
+}
+
+function buildTraitEntityJson(t: Set19TraitFull, lang: UiLang): string {
+  return JSON.stringify({
+    type: 'trait',
+    id: t.id,
+    name: lang === 'vi' ? t.viName : t.name,
+    category: t.category,
+    icon: t.icon,
+    count: t.breakpoints[0] ?? 1,
+    breakpoints: t.breakpoints,
+    bonus: (lang === 'vi' ? t.viDesc || t.desc : t.desc).slice(0, 200),
+    effects: t.effects.map((e) => ({ minUnits: e.minUnits, text: lang === 'vi' ? e.textVi : e.textEn })),
+    units: t.units.map((u) => ({ id: u.id, name: lang === 'vi' ? u.viName : u.name, cost: u.cost, icon: u.icon })),
+  });
+}
+
+function buildAugmentEntityJson(a: Set19AugmentFull, lang: UiLang): string {
+  return JSON.stringify({
+    type: 'augment',
+    id: a.id,
+    name: lang === 'vi' ? a.viName : a.name,
+    tier: a.tier,
+    icon: a.icon,
+    isHero: a.isHero,
+    isPrismaticTour: a.isPrismaticTour,
+    effect: (lang === 'vi' ? a.viDesc || a.desc : a.desc).slice(0, 240),
+  });
+}
+
+function getPatchNotesForChampion(champId: string, data: Set19FullData): string[] {
   const lines: string[] = [];
-  for (const patchKey of ['19.2b', '19.2']) {
-    const p = SET19_PATCH_DELTAS[patchKey];
-    const notes = p?.champions?.[champId];
-    if (notes && notes.length > 0) {
-      for (const n of notes) lines.push(`Patch ${patchKey}: ${n}`);
+  for (const key of ['19.2b', '19.2']) {
+    const notes = data.patchDeltas[key]?.champions?.[champId];
+    if (notes) {
+      for (const n of notes) lines.push(`Patch ${key}: ${n}`);
     }
   }
   return lines;
 }
 
-function formatChampionResponse(champs: Set19ChampionRecord[]): DemoResponsePlan {
-  const primary = champs[0];
+function getPatchNotesForItem(itemId: string, data: Set19FullData): string[] {
   const lines: string[] = [];
-
-  if (champs.length > 1) {
-    lines.push(
-      `Found **${champs.length} Set 19 units** matching your query (from live CommunityDragon client data, Patch 19.2b) [1][2]:`,
-    );
-  } else {
-    lines.push(
-      `Verified Set 19 Patch 19.2b profile for **${primary.displayName}** (${primary.cost}-cost, ${primary.role}) [1]:`,
-    );
-  }
-
-  for (const c of champs.slice(0, 2)) {
-    lines.push(buildChampionEntityJson(c));
-    const items = recommendItemsForRole(c.role);
-    const partners = findTraitPartners(c);
-    lines.push(`- **Recommended items:** ${items.map((it) => `\`${it}\``).join(', ')}`);
-    if (partners.length > 0) {
-      lines.push(`- **Synergy partners:** ${partners.join(', ')}`);
-    }
-    if (c.unlock) {
-      lines.push(`- **Unlock tip:** ${c.unlock.tip}`);
-    }
-    if (c.id === 'malzahar') {
-      lines.push(
-        '- **Baron Nashor (7-cost) synergy:** Malzahar\'s **Composer** trait puts Mystical Instruments in your shop. Collect all 5 rarities and have your strongest Malzahar deal **60,000 total damage** to unlock Baron Nashor [2].',
-      );
-    }
-    const patchNotes = getPatchNotesForChampion(c.id);
-    if (patchNotes.length > 0) {
-      for (const note of patchNotes) lines.push(`- **${note}**`);
+  const baseId = itemId.replace(/^radiant_/, '');
+  const altId = baseId.replace(/_s_/g, 's_');
+  const candidates = baseId === altId ? [baseId] : [baseId, altId];
+  for (const key of ['19.2b', '19.2']) {
+    const itemsMap = data.patchDeltas[key]?.items;
+    if (!itemsMap) continue;
+    for (const cid of candidates) {
+      const notes = itemsMap[cid];
+      if (notes) {
+        for (const n of notes) lines.push(`Patch ${key}: ${n}`);
+      }
     }
   }
+  return lines;
+}
+
+function findTraitPartners(champ: Set19ChampionFull, data: Set19FullData, lang: UiLang): string[] {
+  const partners = data.champions.filter(
+    (other) => other.id !== champ.id && other.traits.some((t) => champ.traits.includes(t)),
+  );
+  partners.sort((a, b) => {
+    const sa = a.traits.filter((t) => champ.traits.includes(t)).length;
+    const sb = b.traits.filter((t) => champ.traits.includes(t)).length;
+    return sb !== sa ? sb - sa : b.cost - a.cost;
+  });
+  return partners.slice(0, 4).map((p) => `${lang === 'vi' ? p.viName : p.displayName} (${p.cost}c)`);
+}
+
+function formatChampionComparison(a: Set19ChampionFull, b: Set19ChampionFull, lang: UiLang, data: Set19FullData): DemoResponsePlan {
+  const aName = lang === 'vi' ? a.viName : a.displayName;
+  const bName = lang === 'vi' ? b.viName : b.displayName;
+  const header = lang === 'vi'
+    ? `So sánh chỉ số **${aName}** (${a.cost}-tiền) và **${bName}** (${b.cost}-tiền) tại Patch 19.2b [1][2]:`
+    : `Side-by-side Patch 19.2b comparison: **${aName}** (${a.cost}c) vs **${bName}** (${b.cost}c) [1][2]:`;
+
+  const lines = [
+    header,
+    `- **HP:** ${aName} \`${a.stats.hp ?? 'Special'}\` vs ${bName} \`${b.stats.hp ?? 'Special'}\``,
+    `- **AD / AS:** ${aName} \`${a.stats.ad} / ${a.stats.as}\` vs ${bName} \`${b.stats.ad} / ${b.stats.as}\``,
+    `- **ARM / MR:** ${aName} \`${a.stats.armor}/${a.stats.mr}\` vs ${bName} \`${b.stats.armor}/${b.stats.mr}\``,
+    `- **Mana / Range:** ${aName} \`${a.stats.mana} · R${a.stats.range}\` vs ${bName} \`${b.stats.mana} · R${b.stats.range}\``,
+    `- **Role:** ${aName} \`${a.role}\` vs ${bName} \`${b.role}\``,
+    buildChampionEntityJson(a, lang),
+    buildChampionEntityJson(b, lang),
+  ];
+
+  const pA = getPatchNotesForChampion(a.id, data);
+  const pB = getPatchNotesForChampion(b.id, data);
+  if (pA.length || pB.length) {
+    lines.push(lang === 'vi' ? '**Biến động Patch 19.2/19.2b:**' : '**Patch 19.2/19.2b changes:**');
+    for (const n of pA) lines.push(`- **${aName}:** ${n}`);
+    for (const n of pB) lines.push(`- **${bName}:** ${n}`);
+  }
+
+  return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics] };
+}
+
+/** Deterministic Coach Spot Scorer shared by Demo engine & Builder handoff. */
+export function evaluateCoachSpot(
+  spot: CoachSpotState,
+  boardUnitIds: string[],
+  lang: UiLang,
+  data: Set19FullData,
+): DemoResponsePlan {
+  const bagSet = new Set(spot.components);
+  const boardSet = new Set(boardUnitIds);
+
+  const scored: Array<{ comp: MetaCompDef; score: number; craftable: string[]; overlap: number }> = SET19_META_COMP_DEFS.map((comp) => {
+    let score = comp.tier === 'S' ? 28 : comp.tier === 'A' ? 22 : 16;
+
+    // Board overlap from Builder
+    const overlap = comp.unitIds.filter((id) => boardSet.has(id)).length;
+    score += overlap * 12;
+
+    // Playstyle & Stage fit
+    if (comp.tags.includes(spot.playstyle)) score += 16;
+    if (spot.stage === '5-1' && comp.tags.includes('cap7')) score += 12;
+    if (spot.stage === '2-1' && comp.tags.includes('reroll')) score += 10;
+    if (spot.stage === '4-2' && comp.tags.includes('fast8')) score += 8;
+
+    // Tempo adjustments
+    if (spot.tempo === 'low_hp') {
+      if (comp.tags.includes('fast8') || comp.tags.includes('flex')) score += 10;
+      if (comp.tags.includes('cap7')) score -= 8;
+    } else if (spot.tempo === 'rich' && comp.tags.includes('cap7')) {
+      score += 14;
+    } else if (spot.tempo === 'contested' && comp.id === 'true_damage_smeech') {
+      score += 14;
+    } else if (spot.tempo === 'win' && comp.tags.includes('fast8')) {
+      score += 8;
+    } else if (spot.tempo === 'loss' && comp.tags.includes('cap7')) {
+      score += 6;
+    }
+
+    // Component matching against exact item recipes in Set 19 JSON
+    const craftable: string[] = [];
+    for (const itemId of comp.carryItemIds) {
+      const it = data.items.find((x) => x.id === itemId);
+      if (!it || it.componentIds.length !== 2) continue;
+      if (bagSet.has(it.componentIds[0]) && bagSet.has(it.componentIds[1])) {
+        craftable.push(lang === 'vi' ? it.viName : it.name);
+        score += 14;
+      } else if (bagSet.has(it.componentIds[0]) || bagSet.has(it.componentIds[1])) {
+        score += 4;
+      }
+    }
+
+    return { comp, score, craftable, overlap };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const top1 = scored[0];
+  const top2 = scored[1];
+  const pivot = scored[2];
+
+  const compLabels = spot.components
+    .map((id) => {
+      const it = data.items.find((x) => x.id === id);
+      return it ? (lang === 'vi' ? it.viName : it.name) : id;
+    })
+    .join(', ');
+
+  const slamHint =
+    top1.craftable.length > 0
+      ? (lang === 'vi'
+          ? `Ghép ngay (Slam): ${top1.craftable.join(', ')} để giữ máu và nhịp bài.`
+          : `Immediate slam: ${top1.craftable.join(', ')} matches your exact components.`)
+      : (lang === 'vi'
+          ? 'Chưa đủ cặp BiS: ưu tiên giữ mảnh linh hoạt (Đai / Nước Mắt / Cung) qua vòng đi chợ.'
+          : 'Hold / flex: no exact carry pair yet; prioritize Belt, Tear, or Bow on carousel.');
+
+  const contestedNote =
+    spot.tempo === 'contested'
+      ? (lang === 'vi'
+          ? 'Vì bàn đang bị tranh (Contested), ưu tiên xoay sang nhánh ít người chơi ở dòng Pivot Fallback.'
+          : 'Lobby contested: prioritize the uncontested Pivot Fallback if copies stall on roll-down.')
+      : slamHint;
+
+  const intro = lang === 'vi'
+    ? `Đánh giá spot **Vòng ${spot.stage}** · Nhịp: \`${spot.tempo}\` · Lối chơi: \`${spot.playstyle}\`${boardUnitIds.length ? ` · Đội hình nhập: **${boardUnitIds.length} tướng**` : ''}${compLabels ? ` · Mảnh: ${compLabels}` : ''} [1][2]:`
+    : `Spot evaluation for **Stage ${spot.stage}** · Tempo: \`${spot.tempo}\` · Plan: \`${spot.playstyle}\`${boardUnitIds.length ? ` · Imported board: **${boardUnitIds.length} units**` : ''}${compLabels ? ` · Bag: ${compLabels}` : ''} [1][2]:`;
+
+  const lines = [
+    intro,
+    '',
+    `PRIMARY: ${lang === 'vi' ? top1.comp.viName : top1.comp.name}`,
+    `Econ: ${lang === 'vi' ? top1.comp.econVi : top1.comp.econEn}${top1.overlap > 0 ? (lang === 'vi' ? ` (Trùng ${top1.overlap} tướng đang có.)` : ` (Matches ${top1.overlap} fielded unit(s).)`) : ''}`,
+    `Items: ${top1.comp.carryItemNames.join(', ')}`,
+    `Timing: ${lang === 'vi' ? top1.comp.timingVi : top1.comp.timingEn}`,
+    `Risk: ${lang === 'vi' ? top1.comp.riskVi : top1.comp.riskEn}`,
+    '',
+    `OPTION 2: ${lang === 'vi' ? top2.comp.viName : top2.comp.name}`,
+    `Econ: ${lang === 'vi' ? top2.comp.econVi : top2.comp.econEn}`,
+    `Items: ${top2.comp.carryItemNames.join(', ')}`,
+    `Timing: ${lang === 'vi' ? top2.comp.timingVi : top2.comp.timingEn}`,
+    `Risk: ${lang === 'vi' ? top2.comp.riskVi : top2.comp.riskEn}`,
+    '',
+    'PIVOT FALLBACK',
+    `${lang === 'vi' ? pivot.comp.viName : pivot.comp.name}: ${lang === 'vi' ? pivot.comp.timingVi : pivot.comp.timingEn}`,
+    '',
+    contestedNote,
+  ];
 
   return {
     text: lines.join('\n'),
@@ -330,268 +654,295 @@ function formatChampionResponse(champs: Set19ChampionRecord[]): DemoResponsePlan
   };
 }
 
-function isMetaCompQuery(low: string): boolean {
+function isCompareIntent(norm: string): boolean {
   return (
-    low.includes('best') ||
-    low.includes('meta') ||
-    low.includes('tier') ||
-    low.includes('top comp') ||
-    low.includes('comps') ||
-    /\bcomp\b/.test(low) ||
-    low.includes('leo rank') ||
-    low.includes('đội hình')
+    hasWholeTerm(norm, 'vs') ||
+    norm.includes('so sanh') ||
+    norm.includes('compare') ||
+    hasWholeTerm(norm, 'hay')
   );
 }
 
-function buildDemoReply(message: string, mode: Mode): DemoResponsePlan {
-  const low = message.toLowerCase();
-  const matchedChamps = findMatchingChampions(message);
-  const outOfSet = matchedChamps.length === 0 ? findOutOfSetChampion(message) : null;
+function isMetaCompQuery(norm: string): boolean {
+  return (
+    norm.includes('best') ||
+    norm.includes('meta') ||
+    norm.includes('tier') ||
+    norm.includes('top comp') ||
+    norm.includes('doi hinh') ||
+    norm.includes('leo rank') ||
+    hasWholeTerm(norm, 'comp') ||
+    hasWholeTerm(norm, 'comps')
+  );
+}
 
-  // 0. Coach Mode
+function buildDemoReply(
+  message: string,
+  mode: Mode,
+  data: Set19FullData,
+  uiLang: UiLang = 'en',
+  coachSpot?: CoachSpotState,
+  importedBoardIds?: string[],
+): DemoResponsePlan {
+  const lang = detectLang(message, uiLang);
+  const norm = normalizeQuery(message);
+  const matchedChamps = findMatchingChampions(norm, data);
+  const matchedItems = findMatchingItems(norm, data);
+  const matchedTraits = findMatchingTraits(norm, data);
+  const matchedAugments = findMatchingAugments(norm, data);
+
+  // Coach mode: use structured spot scorer when coachSpot provided or no specific entity query
   if (mode === 'coach') {
-    if (matchedChamps.length > 0) {
-      const c = matchedChamps[0];
-      const items = recommendItemsForRole(c.role);
-      const partners = findTraitPartners(c);
-      return {
-        text: [
-          `Evaluating your Set 19 Patch 19.2b spot around **${c.displayName}** (${c.cost}-cost, ${c.traits.join(' / ')}) [1][2]:`,
-          '',
-          `PRIMARY: ${c.displayName} Core Line`,
-          `Econ: Anchor around ${c.traits[0]} tempo with ${partners.slice(0, 3).join(', ') || 'upgraded frontline'}.`,
-          `Items: ${items.join(', ')}`,
-          `Timing: ${c.unlock ? `Unlock path (${c.unlock.reqLevel ? `Lvl ${c.unlock.reqLevel}+` : 'Any level'}): ${c.unlock.quest}` : 'Available directly in standard shops.'}`,
-          `Risk: Avoid greeding BiS components if below 50 HP on Stage 4.`,
-          '',
-          'OPTION 2: Baron Nashor / Malzahar Composer Chase',
-          'Econ: Buy every Mystical Instrument appearing in shop and itemize Malzahar early for 60,000 dmg.',
-          'Items: Adaptive Helm, Jeweled Gauntlet, Nashor\'s Tooth',
-          'Timing: Any level unlock once all 5 instrument rarities are collected.',
-          'Risk: Missing the 5th instrument delays your capstone spike.',
-          '',
-          'PIVOT FALLBACK',
-          'Smeech 7-Cost Flex: Push Level 9 and activate 9 non-unique traits simultaneously (Patch 19.2 buffed Smeech damage and armor).',
-        ].join('\n'),
-        citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics],
-      };
+    if (coachSpot) {
+      return evaluateCoachSpot(coachSpot, importedBoardIds ?? [], lang, data);
     }
-
-    return {
-      text: [
-        'Evaluating your Set 19 Patch 19.2b spot with exact unlock constraints [1][2]. Options and trade-offs:',
-        '',
-        'PRIMARY: K/DA Akali (Level 8 Cap)',
-        'Econ: Stabilize above 30g on 4-2 and prioritize K/DA pairs toward 12 unique star levels.',
-        'Items: Adaptive Helm, Jeweled Gauntlet, Bloodthirster',
-        'Timing: Unlock Akali (K/DA) before Stage 4-5; keep True Damage Bling below 320.',
-        'Risk: Splitting gold across two Akali paths delays 2-star frontline.',
-        '',
-        'OPTION 2: Baron Nashor / Malzahar Composer Chase',
-        'Econ: Buy every Mystical Instrument appearing in shop and itemize Malzahar early for 60,000 dmg.',
-        'Items: Adaptive Helm, Nashor\'s Tooth, Jeweled Gauntlet',
-        'Timing: Any level unlock once all 5 instrument rarities are collected.',
-        'Risk: Missing the 5th instrument delays your capstone spike.',
-        '',
-        'PIVOT FALLBACK',
-        'Smeech 7-Cost Flex: Push Level 9 and activate 9 non-unique traits simultaneously (Patch 19.2 buffed Smeech damage and armor).',
-      ].join('\n'),
-      citations: [DEMO_CITATIONS.mechanics, DEMO_CITATIONS.cdragon],
+    const inferredSpot: CoachSpotState = {
+      stage: norm.includes('2-1') ? '2-1' : norm.includes('3-2') ? '3-2' : norm.includes('5-1') ? '5-1' : '4-2',
+      tempo: norm.includes('contested') || norm.includes('tranh') ? 'contested' : norm.includes('low') || norm.includes('yeu') ? 'low_hp' : norm.includes('rich') || norm.includes('giau') ? 'rich' : 'win',
+      playstyle: norm.includes('reroll') || norm.includes('hyperoll') ? 'reroll' : norm.includes('cap') || norm.includes('baron') || norm.includes('sona') ? 'cap7' : norm.includes('flex') ? 'flex' : 'fast8',
+      components: [],
     };
+    return evaluateCoachSpot(inferredSpot, importedBoardIds ?? [], lang, data);
   }
 
-  // 1. Meta / Best Build / Tier List queries (only when no specific champion is named)
-  if (matchedChamps.length === 0 && !outOfSet && isMetaCompQuery(low)) {
+  // 1. Champion Comparison (2+ units matched with compare trigger)
+  if (matchedChamps.length >= 2 && isCompareIntent(norm)) {
+    return formatChampionComparison(matchedChamps[0], matchedChamps[1], lang, data);
+  }
+
+  // 2. Meta / Best Comps (when no specific unit/item/augment queried)
+  if (isMetaCompQuery(norm) && matchedChamps.length === 0 && matchedItems.length === 0 && matchedAugments.length === 0) {
+    const header = lang === 'vi'
+      ? 'Tổng hợp **4 đội hình meta Set 19: Prismatic Tour (Patch 19.2b)** (bấm `Open in Builder` trên thẻ để xếp bàn ngay) [1][2]:'
+      : 'Current **TFT Set 19: Prismatic Tour (Patch 19.2b)** meta snapshot (click `Open in Builder` to load directly into the planner) [1][2]:';
     return {
       text: [
-        'Current **TFT Set 19: Prismatic Tour (Patch 19.2b)** meta snapshot (4 grounded reference comps) [1][2]:',
+        header,
         '',
-        ...SET19_META_COMPS.join('\n\n').split('\n'),
+        ...SET19_META_COMP_DEFS.map((c) => formatMetaCompMarkdown(c, lang)).join('\n\n').split('\n'),
       ].join('\n'),
       citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics],
     };
   }
 
-  // 2. Exact Set 19 Champion Lookup (all 94 units, incl. Renekton, Malzahar, Sona, Baron Nashor, dual Akali)
-  if (matchedChamps.length > 0) {
-    // Special case: generic "7-cost" / "seven" query listing all 4 headliners if no single unit requested
-    if (
-      matchedChamps.length === 1 &&
-      (low.includes('7-cost') || low.includes('seven')) &&
-      low.includes('all')
-    ) {
-      return formatSevenCosts();
-    }
-    return formatChampionResponse(matchedChamps);
-  }
-
-  // 3. Out-of-Set Champion Detection (never dumps Annie/Jax!)
-  if (outOfSet) {
-    const alts = ARCHETYPE_ALTERNATIVES[outOfSet.archetype];
+  // 3. Component Reverse Crafting (e.g. "Cung Gỗ ghép được những đồ gì?", "what does recurve bow build")
+  const matchedComponent = matchedItems.find((i) => i.tier === 'component');
+  const longerNonComponent = matchedItems.find((i) => i.tier !== 'component');
+  if (matchedComponent && !longerNonComponent) {
+    const craftCount = matchedComponent.crafts?.length ?? 0;
+    const header = lang === 'vi'
+      ? `**${matchedComponent.viName}** (${matchedComponent.name}) ghép được **${craftCount} trang bị** (đồ lớn & Ấn) trong Mùa 19 [1]:`
+      : `**${matchedComponent.name}** crafts into **${craftCount} Set 19 items** (combined & emblems) [1]:`;
     return {
-      text: [
-        `**${outOfSet.name}** is not in **TFT Set 19: Prismatic Tour** (Patch 19.2b, 94 champions) [1].`,
-        '',
-        `Try one of these similar Set 19 **${outOfSet.archetype}** units instead:`,
-        ...alts.map((a) => `- **${a.name}:** ${a.why}.`),
-      ].join('\n'),
+      text: [header, buildItemEntityJson(matchedComponent, lang, data)].join('\n'),
       citations: [DEMO_CITATIONS.cdragon],
     };
   }
 
-  // 4a. Prismatic Tour Quests
-  if (low.includes('prismatic')) {
-    const lines = [
-      'Set 19: Prismatic Tour has **5 Prismatic Tour Quests** triggered by choosing their Prismatic Augment [3]:',
-      ...SET19_PRISMATIC_QUESTS.map(
-        (q, i) => `${i + 1}. **${q.band}** (${q.difficulty}): ${q.requirement} Reward: ${q.reward}`,
-      ),
-    ];
+  // 4. Specific Non-Component Item Lookup BEFORE champion alias collision (e.g. "Mũ Thích Nghi Ánh Sáng", "Nashor's Tooth")
+  const exactLongItem = matchedItems.find(
+    (i) => i.tier !== 'component' && (normalizeQuery(i.name).split(' ').length >= 2 || normalizeQuery(i.viName).split(' ').length >= 2),
+  );
+  if (exactLongItem && (norm.includes('anh sang') || norm.includes('radiant') || norm.includes('tao tac') || norm.includes('artifact') || norm.includes('emblem') || hasWholeTerm(norm, 'an') || matchedChamps.length === 0 || exactLongItem.id === 'nashors_tooth')) {
+    const patchNotes = getPatchNotesForItem(exactLongItem.id, data);
+    const tierLabel = exactLongItem.tier.charAt(0).toUpperCase() + exactLongItem.tier.slice(1);
+    const header = lang === 'vi'
+      ? `Thông tin trang bị **${tierLabel}** · **${exactLongItem.viName}** (${exactLongItem.name}) [1]:`
+      : `Set 19 **${tierLabel}** item lookup for **${exactLongItem.name}** [1]:`;
     return {
-      text: lines.join('\n'),
-      citations: [DEMO_CITATIONS.prismatic, DEMO_CITATIONS.mechanics],
-    };
-  }
-
-  // 4b. Exact Combined Item Lookup (all 52 items)
-  const matchedItem = findMatchingItem(message);
-  if (matchedItem) {
-    const itemPatch = SET19_PATCH_DELTAS['19.2']?.items?.[matchedItem.id] ?? [];
-    const json = JSON.stringify({
-      type: 'item',
-      name: matchedItem.name,
-      category: matchedItem.category,
-      stats: matchedItem.stats,
-      effect: matchedItem.effect,
-      recipe: matchedItem.recipe,
-    });
-    const lines = [
-      `Set 19 combined item lookup for **${matchedItem.name}** [1]:`,
-      json,
-      ...(itemPatch.map((p) => `- **Patch 19.2:** ${p}`)),
-    ];
-    return {
-      text: lines.join('\n'),
+      text: [
+        header,
+        buildItemEntityJson(exactLongItem, lang, data),
+        ...patchNotes.map((n) => `- **${n}**`),
+      ].join('\n'),
       citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.prismatic],
     };
   }
 
-  // 4c. Exact Trait Lookup (all 50 traits)
-  const matchedTrait = findMatchingTrait(message);
-  if (matchedTrait) {
-    const units = SET19_CHAMPIONS
-      .filter((c) => c.traits.includes(matchedTrait.name))
-      .sort((a, b) => a.cost - b.cost)
-      .map((c) => `${c.displayName} (${c.cost}c)`);
-    const json = JSON.stringify({
-      type: 'trait',
-      name: matchedTrait.name,
-      count: matchedTrait.breakpoints[0] ?? 1,
-      bonus: matchedTrait.summary || `Breakpoints: ${matchedTrait.breakpoints.join('/')}`,
-    });
+  // 5. Augment Lookup (explicit augment / Prismatic Tour / Hero augment queries)
+  if (matchedAugments.length > 0 && (matchedChamps.length === 0 || norm.includes('augment') || hasWholeTerm(norm, 'loi') || norm.includes('prismatic'))) {
+    const header = lang === 'vi'
+      ? `Tìm thấy **${matchedAugments.length} Lõi Công Nghệ** phù hợp trong 391 lõi Mùa 19 [1]:`
+      : `Found **${matchedAugments.length} matching augment(s)** from the 391 Set 19 pool [1]:`;
+    return {
+      text: [header, ...matchedAugments.map((a) => buildAugmentEntityJson(a, lang))].join('\n'),
+      citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.prismatic],
+    };
+  }
+
+  // 6. Champion Deep Dive & Build (all 94 units EN/VI)
+  if (matchedChamps.length > 0) {
+    const primary = matchedChamps[0];
+    const pName = lang === 'vi' ? primary.viName : primary.displayName;
+    const header = lang === 'vi'
+      ? `Hồ sơ chi tiết Set 19 Patch 19.2b cho **${pName}** (${primary.cost}-tiền, ${primary.role}) [1]:`
+      : `Verified Set 19 Patch 19.2b profile for **${pName}** (${primary.cost}-cost, ${primary.role}) [1]:`;
+
+    const lines = [header];
+    for (const c of matchedChamps.slice(0, 2)) {
+      lines.push(buildChampionEntityJson(c, lang));
+      const recItems = recommendItemsForRole(c.role);
+      const partners = findTraitPartners(c, data, lang);
+      lines.push(
+        lang === 'vi'
+          ? `- **Trang bị đề xuất:** ${recItems.map((it) => `\`${it}\``).join(', ')}`
+          : `- **Recommended items:** ${recItems.map((it) => `\`${it}\``).join(', ')}`,
+      );
+      if (partners.length > 0) {
+        lines.push(
+          lang === 'vi'
+            ? `- **Tướng phối hợp tốt:** ${partners.join(', ')}`
+            : `- **Synergy partners:** ${partners.join(', ')}`,
+        );
+      }
+      if (c.unlock) {
+        lines.push(`- **${lang === 'vi' ? 'Mẹo mở khóa' : 'Unlock tip'}:** ${lang === 'vi' ? c.unlock.tipVi : c.unlock.tip}`);
+      }
+      if (c.unlocksUnits && c.unlocksUnits.length > 0) {
+        const list = c.unlocksUnits.map((u) => `**${lang === 'vi' ? u.viName : u.name}** (${u.cost}c)`).join(', ');
+        lines.push(
+          lang === 'vi'
+            ? `- **Tướng mở khóa liên quan:** ${c.viName} là điều kiện mở khóa cho ${list} [2].`
+            : `- **Catalyst unlocks:** ${c.displayName} is required to unlock ${list} [2].`,
+        );
+      }
+      for (const note of getPatchNotesForChampion(c.id, data)) {
+        lines.push(`- **${note}**`);
+      }
+    }
+    return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics] };
+  }
+
+  // 7. Remaining Item Lookup (all 158 items)
+  if (matchedItems.length > 0) {
+    const it = matchedItems[0];
+    const patchNotes = getPatchNotesForItem(it.id, data);
+    const tierLabel = it.tier.charAt(0).toUpperCase() + it.tier.slice(1);
+    const header = lang === 'vi'
+      ? `Tra cứu trang bị **${tierLabel}** · **${it.viName}** (${it.name}) [1]:`
+      : `Set 19 **${tierLabel}** item lookup for **${it.name}** [1]:`;
     return {
       text: [
-        `Set 19 **${matchedTrait.category}** trait lookup (${matchedTrait.breakpoints.join('/')}) [1]:`,
-        json,
-        ...(units.length > 0 ? [`- **Units (${units.length}):** ${units.join(', ')}`] : []),
+        header,
+        buildItemEntityJson(it, lang, data),
+        ...patchNotes.map((n) => `- **${n}**`),
       ].join('\n'),
+      citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.prismatic],
+    };
+  }
+
+  // 8. Trait Lookup (all 50 traits EN/VI)
+  if (matchedTraits.length > 0) {
+    const t = matchedTraits[0];
+    const header = lang === 'vi'
+      ? `Tộc/Hệ **${t.viName}** (${t.name} · ${t.category} · mốc ${t.breakpoints.join('/')}) [1]:`
+      : `Set 19 **${t.category}** trait lookup: **${t.name}** (${t.breakpoints.join('/')}) [1]:`;
+    const lines = [header, buildTraitEntityJson(t, lang)];
+    if (t.id === 'ionic_spark') {
+      lines.push(
+        lang === 'vi'
+          ? '*Lưu ý: **Ionic Spark** đồng thời là tên một tộc Band và một trang bị ghép (Gậy Quá Khổ + Áo Choàng Bạc).*'
+          : '*Note: **Ionic Spark** is both a Band trait and a craftable item (Rod + Cloak).*',
+      );
+    }
+    return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon] };
+  }
+
+  // 9. Out-of-Set Champion Detection (e.g. Aatrox)
+  const outOfSet = findOutOfSetChampion(norm, data);
+  if (outOfSet) {
+    const alts = ARCHETYPE_ALTS[outOfSet.archetype];
+    const header = lang === 'vi'
+      ? `**${outOfSet.name}** không có trong **TFT Mùa 19: Prismatic Tour** (Patch 19.2b, 94 tướng) [1].`
+      : `**${outOfSet.name}** is not in **TFT Set 19: Prismatic Tour** (Patch 19.2b, 94 champions) [1].`;
+    const sub = lang === 'vi'
+      ? `Bạn có thể thử một số tướng **${outOfSet.archetype}** tương tự trong Mùa 19:`
+      : `Try one of these similar Set 19 **${outOfSet.archetype}** units instead:`;
+    return {
+      text: [header, '', sub, ...alts.map((a) => `- **${a.name}:** ${lang === 'vi' ? a.vi : a.en}`)].join('\n'),
       citations: [DEMO_CITATIONS.cdragon],
     };
   }
 
-  // 4d. 7-cost headliners / Unlock overview
-  if (low.includes('7-cost') || low.includes('seven') || low.includes('unlock')) {
-    return formatSevenCosts();
-  }
-
-  // 4e. Generic Patch 19.2 / 19.2b summary
-  if (low.includes('patch') || low.includes('19.2') || low.includes('hotfix') || low.includes('nerf') || low.includes('buff')) {
-    const p192b = SET19_PATCH_DELTAS['19.2b'];
-    const p192 = SET19_PATCH_DELTAS['19.2'];
-    const lines = [
-      `Verified **Patch 19.2b** (${p192b.date}, ${p192b.type}): ${p192b.summary} [1][2]`,
-      '- **Annie (2-cost):** Shield AP nerfed `325/375/525 -> 300/350/475` (4-star `700`).',
-      '- **Jax (2-cost):** Empowered attack AP nerfed `200/300/480 -> 190/285/450` (4-star `765`).',
-      '',
-      `Previous **Patch 19.2** (${p192.date}) highlights:`,
-      '- **Item buffs:** Adaptive Helm resists `30 -> 35`, Dragon\'s Claw heal `6% -> 9%`, Nashor\'s Tooth AS `10% -> 15%`, Steadfast Heart HP `250 -> 300`.',
-      '- **5-cost / 7-cost buffs:** Aphelios AD `60 -> 65`, Dr. Mundo ARM/MR `60 -> 65`, Nunu Disco casts `6 -> 5`, Smeech damage and armor buffed.',
-    ];
-    return {
-      text: lines.join('\n'),
-      citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics],
-    };
-  }
-
-  // 4f. Generic item buffs summary
-  if (low.includes('item')) {
+  // 10. Unlock Guide, Prismatic Quests & Patch 19.2/19.2b Diff
+  if (norm.includes('prismatic')) {
+    const header = lang === 'vi'
+      ? 'Set 19 có **5 nhiệm vụ Prismatic Tour** (kích hoạt khi chọn Lõi Kim Cương tương ứng) [3]:'
+      : 'Set 19 has **5 Prismatic Tour Quests** triggered by choosing their Prismatic Augment [3]:';
     return {
       text: [
-        'Patch 19.2 item buffs (unchanged in 19.2b hotfix) [2][3]:',
-        JSON.stringify({
-          type: 'item',
-          name: 'Adaptive Helm',
-          category: 'AP',
-          stats: ['+35 Armor/MR', '+15 Mana'],
-          effect: 'Resists buffed 30 -> 35 (Radiant 80 -> 85).',
-          recipe: ['Negatron Cloak', 'Tear of the Goddess'],
-        }),
-        '- **Dragon\'s Claw:** Max HP regen ratio buffed `6% -> 9%`.',
-        '- **Nashor\'s Tooth:** Attack Speed buffed `10% -> 15%`.',
-        '- **Steadfast Heart:** Health buffed `250 -> 300`.',
+        header,
+        ...data.prismaticQuests.map(
+          (q, i) => `${i + 1}. **${q.band}** (${q.difficulty}): ${lang === 'vi' ? q.requirementVi : q.requirement} ${lang === 'vi' ? 'Phần thưởng' : 'Reward'}: ${lang === 'vi' ? q.rewardVi : q.reward}`,
+        ),
       ].join('\n'),
       citations: [DEMO_CITATIONS.prismatic, DEMO_CITATIONS.mechanics],
     };
   }
 
-  // 5. Architecture / Hexline questions in Normal mode
-  if (
-    mode === 'normal' &&
-    (low.includes('hexline') || low.includes('hallucination') || low.includes('overlay') || low.includes('architecture'))
-  ) {
-    return {
-      text: [
-        'Hexline combines three layers for zero-hallucination Set 19 answers:',
-        '1. **Official Client Data (CommunityDragon):** Exact raw stats for all 94 champions, 50 traits, 52 combined items, and 391 augments.',
-        '2. **Structured Mechanics Overlay:** 32 Champion Unlocks, 5 Prismatic Tour Quests, and Patch 19.2/19.2b buff/nerf ledger.',
-        '3. **Graph-First Routing + RRF Hybrid Search:** Exact entity stats are injected from NetworkX before RAG chunks so local `qwen3:4b` never guesses numbers.',
-      ].join('\n'),
-      citations: [],
-    };
+  if (norm.includes('7-cost') || norm.includes('7 tien') || norm.includes('seven') || norm.includes('unlock') || norm.includes('mo khoa')) {
+    return formatSevenCosts(data, lang);
   }
 
-  // 6. Honest General Sandbox Fallback (NEVER dump unrelated Annie/Jax cards!)
+  if (norm.includes('patch') || norm.includes('19.2') || norm.includes('hotfix') || norm.includes('nerf') || norm.includes('buff') || norm.includes('cap nhat')) {
+    const p192b = data.patchDeltas['19.2b'];
+    const p192 = data.patchDeltas['19.2'];
+    const lines = lang === 'vi'
+      ? [
+          `**Patch 19.2b** (${p192b.date}, hotfix): chỉ giảm sức mạnh đúng 2 tướng 2-tiền [1][2]:`,
+          '- **Annie (2c):** Giáp kỹ năng giảm `325/375/525 -> 300/350/475` (4★: `700`).',
+          '- **Jax (2c):** Sát thương đòn cường hóa giảm `200/300/480 -> 190/285/450` (4★: `765`).',
+          '',
+          `Tóm tắt **Patch 19.2** (${p192.date}):`,
+          '- **Buff đồ:** Mũ Thích Nghi kháng `30 -> 35`, Vuốt Rồng hồi `6% -> 9%`, Nanh Nashor tốc đánh `10% -> 15%`, Trái Tim Kiên Định máu `250 -> 300`.',
+          '- **Buff tướng 5c/7c:** Aphelios AD `60 -> 65`, Dr. Mundo Giáp/KP `60 -> 65`, Nunu giảm cast Disco `6 -> 5`, Smeech tăng sát thương & giáp.',
+        ]
+      : [
+          `Verified **Patch 19.2b** (${p192b.date}, ${p192b.type}): ${p192b.summary} [1][2]`,
+          '- **Annie (2-cost):** Shield AP nerfed `325/375/525 -> 300/350/475` (4-star `700`).',
+          '- **Jax (2-cost):** Empowered attack AP nerfed `200/300/480 -> 190/285/450` (4-star `765`).',
+          '',
+          `Previous **Patch 19.2** (${p192.date}) highlights:`,
+          "- **Item buffs:** Adaptive Helm resists `30 -> 35`, Dragon's Claw heal `6% -> 9%`, Nashor's Tooth AS `10% -> 15%`, Steadfast Heart HP `250 -> 300`.",
+          '- **5-cost / 7-cost buffs:** Aphelios AD `60 -> 65`, Dr. Mundo ARM/MR `60 -> 65`, Nunu Disco casts `6 -> 5`, Smeech damage and armor buffed.',
+        ];
+    return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics] };
+  }
+
+  // Honest localized Sandbox Fallback
   return {
-    text: [
-      'I am running in **DEMO mode** using an offline Set 19 lookup engine (**94 champions**, **50 traits**, **52 combined items**, **32 unlocks**, and **Patch 19.2b meta comps**). I did not match a specific Set 19 entity or topic in that message.',
-      '',
-      'Try asking about:',
-      '- **Meta comps:** `Best meta builds for Patch 19.2b`',
-      '- **Any Set 19 unit:** `What can I build with Malzahar?` or `What can I build with Renekton?`',
-      '- **Unlocks & Quests:** `How to unlock Sona?` or `Compare all 5 Prismatic Tour quests`',
-      '',
-      'Switch the top-right toggle to **LOCAL** to connect your live Ollama (`qwen3:4b`) + Supabase `pgvector` backend for open-ended reasoning.',
-    ].join('\n'),
+    text: lang === 'vi'
+      ? [
+          'Tôi đang chạy ở chế độ **DEMO offline** với dữ liệu Set 19 đầy đủ (**94 tướng**, **50 tộc/hệ**, **158 trang bị**, **391 lõi công nghệ**, **32 nhiệm vụ mở khóa**). Tôi chưa nhận diện được thực thể Set 19 nào trong câu hỏi này.',
+          '',
+          'Hãy thử hỏi:',
+          '- `Đội hình meta mạnh nhất Patch 19.2b`',
+          '- `Cung Gỗ ghép được những đồ gì?`',
+          '- `Malzahar build đồ gì?` hoặc `so sánh Annie và Jax`',
+          '',
+          'Chuyển sang **LOCAL** ở góc trên bên phải nếu bạn muốn kết nối Ollama (`qwen3:4b`) + Supabase `pgvector`.',
+        ].join('\n')
+      : [
+          'Running in **DEMO offline mode** backed by the full Set 19 bilingual index (**94 champions**, **50 traits**, **158 items**, **391 augments**, **32 unlocks**). No matching Set 19 entity was found in that message.',
+          '',
+          'Try asking:',
+          '- `Best meta builds for Patch 19.2b`',
+          '- `What does Recurve Bow build into?`',
+          '- `Malzahar stats and Baron unlock` or `Compare Annie vs Jax`',
+          '',
+          'Switch to **LOCAL** at the top-right to connect your live Ollama (`qwen3:4b`) + Supabase `pgvector` backend.',
+        ].join('\n'),
     citations: [],
   };
 }
 
-function formatSevenCosts(): DemoResponsePlan {
-  const baron = SET19_CHAMPIONS.find((c) => c.id === 'baron_nashor');
-  const sona = SET19_CHAMPIONS.find((c) => c.id === 'sona');
-  const rakan = SET19_CHAMPIONS.find((c) => c.id === 'rakan');
-  const smeech = SET19_CHAMPIONS.find((c) => c.id === 'smeech');
-  const lines = [
-    'Set 19 features **4 seven-cost headliners** (all start locked among the 32 Champion Unlocks) [1][2]:',
-    ...(baron ? [buildChampionEntityJson(baron)] : []),
-    ...(sona ? [buildChampionEntityJson(sona)] : []),
-    ...(rakan ? [`- **Rakan (7-cost):** Req. Level ${rakan.unlock?.reqLevel ?? 8}+, ${rakan.unlock?.quest ?? ''} (HP ${rakan.stats.hp}, AD ${rakan.stats.ad}, AS ${rakan.stats.as}, ARM/MR ${rakan.stats.armor}/${rakan.stats.mr}, Mana ${rakan.stats.mana}, Range ${rakan.stats.range}).`] : []),
-    ...(smeech ? [`- **Smeech (7-cost):** Req. Level ${smeech.unlock?.reqLevel ?? 9}+, ${smeech.unlock?.quest ?? ''} (HP ${smeech.stats.hp}, AD ${smeech.stats.ad}, AS ${smeech.stats.as}, ARM/MR ${smeech.stats.armor}/${smeech.stats.mr}, Mana ${smeech.stats.mana}, Range ${smeech.stats.range}).`] : []),
-  ];
-  return {
-    text: lines.join('\n'),
-    citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics],
-  };
+function formatSevenCosts(data: Set19FullData, lang: UiLang): DemoResponsePlan {
+  const seven = data.champions.filter((c) => c.cost === 7);
+  const header = lang === 'vi'
+    ? 'Mùa 19 có **4 tướng 7-tiền** (cả 4 đều thuộc nhóm 32 tướng phải Mở Khóa) [1][2]:'
+    : 'Set 19 features **4 seven-cost headliners** (all start locked among the 32 Champion Unlocks) [1][2]:';
+  const lines = [header, ...seven.map((c) => buildChampionEntityJson(c, lang))];
+  return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics] };
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -613,7 +964,14 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 export async function streamDemoChat(
-  opts: { message: string; mode: Mode; signal?: AbortSignal },
+  opts: {
+    message: string;
+    mode: Mode;
+    lang?: UiLang;
+    coachSpot?: CoachSpotState;
+    importedBoardIds?: string[];
+    signal?: AbortSignal;
+  },
   handlers: {
     onToken: (token: string) => void;
     onCitationStart: (citation: { id: string; source: string; heading: string }) => void;
@@ -623,31 +981,31 @@ export async function streamDemoChat(
     onError: (err: Error) => void;
   },
 ): Promise<void> {
-  const plan = buildDemoReply(opts.message, opts.mode);
-  const revealed = new Set<string>();
-
   try {
+    const data = await loadSet19FullData();
+    const plan = buildDemoReply(opts.message, opts.mode, data, opts.lang ?? 'en', opts.coachSpot, opts.importedBoardIds);
+    const revealed = new Set<string>();
+
     for (const cit of plan.citations) {
       handlers.onCitationStart({ id: cit.id, source: cit.source, heading: cit.heading });
     }
-    await sleep(140, opts.signal);
+    await sleep(100, opts.signal);
 
-    // Preserve every character (never drop dense JSON strings without spaces)
-    // and emit entity JSON lines atomically so cards never tear mid-stream.
+    // Emit entity JSON lines atomically so cards never tear mid-stream.
     const chunks: string[] = [];
     for (const part of plan.text.split(/(\n+)/)) {
       if (!part) continue;
       if (part.startsWith('\n') || part.trimStart().startsWith('{"type":')) {
         chunks.push(part);
       } else {
-        for (let i = 0; i < part.length; i += 22) {
-          chunks.push(part.slice(i, i + 22));
+        for (let i = 0; i < part.length; i += 26) {
+          chunks.push(part.slice(i, i + 26));
         }
       }
     }
     let acc = '';
     for (const chunk of chunks) {
-      await sleep(14, opts.signal);
+      await sleep(10, opts.signal);
       acc += chunk;
       plan.citations.forEach((cit, idx) => {
         if (!revealed.has(cit.id) && acc.includes(`[${idx + 1}]`)) {

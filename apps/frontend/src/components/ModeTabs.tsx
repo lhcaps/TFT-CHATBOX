@@ -1,46 +1,41 @@
-import { motion } from 'framer-motion';
-import type { Mode } from '../api/types';
+import { BookOpen, Compass, LayoutGrid } from 'lucide-react';
+import type { UiTab } from '../api/types';
 
 interface ModeTabsProps {
-  value: Mode;
-  onChange: (mode: Mode) => void;
+  value: UiTab;
+  onChange: (tab: UiTab) => void;
 }
 
-const MODES: { id: Mode; label: string; description: string }[] = [
-  { id: 'normal', label: 'Normal', description: 'General chat without RAG context' },
-  { id: 'rag', label: 'RAG', description: 'Grounded Set 17 answers with citations' },
-  { id: 'coach', label: 'Coach', description: 'Multi-line strategy and pivot trade-offs' },
+const TABS: Array<{ id: UiTab; label: string; Icon: typeof BookOpen }> = [
+  { id: 'codex', label: 'Codex', Icon: BookOpen },
+  { id: 'coach', label: 'Coach', Icon: Compass },
+  { id: 'builder', label: 'Builder', Icon: LayoutGrid },
 ];
 
 export function ModeTabs({ value, onChange }: ModeTabsProps) {
   return (
     <div
       role="tablist"
-      aria-label="Assistant mode"
-      className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-canvas p-0.5"
+      aria-label="Workspace mode"
+      className="inline-flex items-center rounded-lg border border-border bg-canvas p-0.5 shrink-0"
     >
-      {MODES.map((mode) => {
-        const active = value === mode.id;
+      {TABS.map(({ id, label, Icon }) => {
+        const active = value === id;
         return (
           <button
-            key={mode.id}
-            type="button"
+            key={id}
             role="tab"
+            type="button"
             aria-selected={active}
-            onClick={() => onChange(mode.id)}
-            title={mode.description}
-            className={`relative px-3 py-1.5 text-xs font-medium rounded-md transition-colors duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-accent cursor-pointer ${
-              active ? 'text-[oklch(0.16_0.015_70)] font-semibold' : 'text-ink-muted hover:text-ink'
+            onClick={() => onChange(id)}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 py-1 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-accent cursor-pointer ${
+              active
+                ? 'bg-amber-soft text-amber-accent border border-amber-border'
+                : 'text-ink-muted border border-transparent hover:text-ink hover:bg-surface'
             }`}
           >
-            {active && (
-              <motion.span
-                layoutId="active-mode-pill"
-                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                className="absolute inset-0 rounded-md bg-amber-accent"
-              />
-            )}
-            <span className="relative z-10">{mode.label}</span>
+            <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <span>{label}</span>
           </button>
         );
       })}

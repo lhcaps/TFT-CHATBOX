@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import type { Message, Mode, MessageOut, Citation } from '../api/types';
+import type { Message, Mode, MessageOut, Citation, CoachSpotState, UiLang } from '../api/types';
 import { streamChat, type StreamingCitation } from '../api/chat';
 import { streamDemoChat } from '../demo/demoEngine';
 import type { AppMode } from '../lib/featureFlags';
@@ -14,6 +14,9 @@ export interface UseStreamingMessagesReturn {
     sessionId: string;
     message: string;
     mode: Mode;
+    lang?: UiLang;
+    coachSpot?: CoachSpotState;
+    importedBoardIds?: string[];
     onComplete?: (assistantMsg: Message, userMsg: Message) => void;
   }) => void;
   abort: () => void;
@@ -60,11 +63,17 @@ export function useStreamingMessages(
       sessionId,
       message,
       mode,
+      lang,
+      coachSpot,
+      importedBoardIds,
       onComplete,
     }: {
       sessionId: string;
       message: string;
       mode: Mode;
+      lang?: UiLang;
+      coachSpot?: CoachSpotState;
+      importedBoardIds?: string[];
       onComplete?: (assistantMsg: Message, userMsg: Message) => void;
     }) => {
       endedRef.current = false;
@@ -231,7 +240,10 @@ export function useStreamingMessages(
       };
 
       if (appMode === 'demo') {
-        void streamDemoChat({ message, mode, signal: acRef.current.signal }, handlers);
+        void streamDemoChat(
+          { message, mode, lang, coachSpot, importedBoardIds, signal: acRef.current.signal },
+          handlers,
+        );
       } else {
         void streamChat(
           { sessionId, message, mode, stream: true, signal: acRef.current.signal },

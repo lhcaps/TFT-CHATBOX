@@ -1,3 +1,5 @@
+import { LayoutGrid } from 'lucide-react';
+
 export interface CompTrait {
   name: string;
   count: number;
@@ -12,6 +14,7 @@ export interface CompCardProps {
   items: string[];
   units: string[];
   traits: CompTrait[];
+  onOpenInBuilder?: (compName: string, units: string[], items: string[]) => void;
 }
 
 const AD_ITEMS = new Set([
@@ -59,16 +62,30 @@ export function CompCard({
   items,
   units,
   traits,
+  onOpenInBuilder,
 }: CompCardProps) {
   const tierStyle = TIER_STYLES[tier] ?? TIER_STYLES.B;
 
   return (
-    <div className={`my-2.5 max-w-[520px] rounded-lg border bg-surface overflow-hidden ${tierStyle.border}`}>
+    <div className={`my-2.5 max-w-[540px] rounded-lg border bg-surface overflow-hidden ${tierStyle.border}`}>
       <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-border bg-elevated/45">
         <span className="font-semibold text-sm text-ink truncate">{compName}</span>
-        <span className={`font-mono font-semibold text-xs px-2 py-0.5 rounded border shrink-0 ${tierStyle.badge}`}>
-          Tier {tier}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onOpenInBuilder && (
+            <button
+              type="button"
+              onClick={() => onOpenInBuilder(compName, units, items)}
+              className="inline-flex items-center gap-1 font-mono text-[10.5px] px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent hover:border-amber-border active:scale-[0.97] transition-[transform,colors] duration-150 cursor-pointer"
+            >
+              <LayoutGrid className="w-3 h-3" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Open in Builder</span>
+              <span className="sm:hidden">Builder</span>
+            </button>
+          )}
+          <span className={`font-mono font-semibold text-xs px-2 py-0.5 rounded border shrink-0 ${tierStyle.badge}`}>
+            Tier {tier}
+          </span>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3.5 py-2 border-b border-border text-xs bg-canvas/35">

@@ -3,41 +3,42 @@
 **Live Demo (Zero Setup):** [https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)
 
 > **VNG ZingPlay Game Studios · GPOF 2027 Portfolio Showcase**
-> Out-of-game tactical companion for *Teamfight Tactics* **Set 19: Prismatic Tour (Patch 19.2b)** combining official Riot **CommunityDragon** exact stats, a **NetworkX Knowledge Graph**, **Supabase pgvector RRF hybrid search**, local **Ollama** LLMs, and **n8n** patch monitoring — plus a zero-setup **Recruiter Demo Mode**.
+> Out-of-game tactical companion for *Teamfight Tactics* **Set 19: Prismatic Tour (Patch 19.2b)** featuring **3 interconnected tools (`Codex | Coach | Builder`)**, full bilingual **EN / VI** official Riot **CommunityDragon** metadata with live icons, a **NetworkX Knowledge Graph**, **Supabase pgvector RRF hybrid search**, local **Ollama** LLMs, and **n8n** patch monitoring — plus a zero-setup **Recruiter Demo Mode**.
 
-![Hexline RAG View — Patch 19.2b & Baron Nashor 7-Cost](./docs/assets/demo-chat-desktop.png)
+![Hexline Codex View — Patch 19.2b & Baron Nashor 7-Cost](./docs/assets/demo-chat-desktop.png)
 
-| Coach Mode: K/DA vs True Damage (1280×800) | Mobile UnitStatsGrid (375×812) |
-| :---: | :---: |
-| ![Hexline Coach Mode](./docs/assets/demo-coach-desktop.png) | ![Hexline Mobile View](./docs/assets/demo-mobile.png) |
+| Coach Spot Engine (`1440×900`) | Zero-LLM Squad Builder (`1440×900`) | Mobile Codex (`375×812`) |
+| :---: | :---: | :---: |
+| ![Hexline Coach Mode](./docs/assets/demo-coach-desktop.png) | ![Hexline Builder Mode](./docs/assets/demo-builder-desktop.png) | ![Hexline Mobile View](./docs/assets/demo-mobile.png) |
 
 > **Riot Games TFT Policy Compliance:** Unofficial fan/study project with zero Riot Games affiliation (product name **Hexline** deliberately avoids Riot/TFT trademarks). Strictly out-of-game: **no in-game overlay, no live opponent scouting, no screen reading, and no automated action macros**. Coach mode frames advice as options with trade-offs rather than dictating a single move.
 
 ---
 
-## 1. Problem Statement & Target Player
+## 1. Three Interconnected Modes (`Codex | Coach | Builder`)
 
-**Problem:** Mid-core and competitive TFT players lose LP alt-tabbing between tier lists, unlock cheat sheets, and hotfix notes during 30-second planning phases. Pure-RAG chatbots hallucinate numeric champion stats (`HP`, `AD`, `AS`, `Armor`, `MR`, `Mana`, `Range`), per-star ability scaling, and unlock quest requirements.
+| Mode | Purpose | Key Capabilities |
+|---|---|---|
+| **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
+| **`Coach`** | Situational decision engine | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). Scores Set 19 lines into `PRIMARY`, `OPTION 2`, `PIVOT FALLBACK`, and `Risk` trade-offs in EN or VI. |
+| **`Builder`** | Zero-LLM interactive planner | Level `3–10`, 1-click Meta Comp loader, up to 10 board slots × 3 items (combined/emblem/artifact), live **Active Traits** (incl. emblem grants + resolved breakpoint buffs), **Unlock & Catalyst Alerts**, **Component Totals**, `localStorage` persistence (`hexline_builder_v1`), and **`Send to Coach ->`** handoff. |
 
-**Target Player:** Players on a second monitor in a dim room needing **exact, zero-hallucination Set 19 data** and pivot trade-offs in under 3 seconds.
-
-**Recruiter UX Decision (Feature Flags):** Because hiring reviewers rarely have an RTX GPU, Ollama, and Supabase running locally, **Hexline** defaults to a **zero-setup `DEMO` sandbox** (PixelPoint React Feature Flag pattern) backed by real CommunityDragon Set 19 / Patch 19.2b data, with a 1-click toggle to **`LOCAL` full-stack mode** (`?mode=local`).
+> **Backend API Compatibility:** Internal `/api/chat` contract keeps `mode: 'normal' | 'rag' | 'coach'` intact. When `LOCAL` mode is active, a compact `Direct LLM` toggle beside the Composer exposes raw Ollama free-chat without taking a top-level tab slot.
 
 ---
 
-## 2. Official Set 19: Prismatic Tour Data Coverage (Patch 19.2b)
+## 2. Official Bilingual Set 19 Data Coverage (Patch 19.2b)
 
 | Dataset Dimension | Verified Count | Source |
 |---|---|---|
-| **Champions** | **94** (`15×1c, 18×2c, 16×3c, 22×4c, 19×5c, 4×7c`) incl. dual Akali (K/DA & True Damage) | Live CommunityDragon `en_us.json` |
-| **Core Stats** | **0 nulls** (`armor`, `mr`, `ad`, `attackSpeed`, `mana`, `range`); exact `1★–4★` ability variables | [`tft_set19_patch19_2b_data_pack.json`](./apps/backend/data/tft_set19_patch19_2b_data_pack.json) |
-| **Traits** | **50** (13 Bands, 14 Classes, 21 Solo Artists, 2 Systems) | Live CommunityDragon `en_us.json` |
-| **Items & Augments** | **10** components · **52** combined · **44** radiants · **31** artifacts · **21** emblems · **391** augments | Live CommunityDragon `DA_` namespace |
-| **Champion Unlocks** | **32 / 32** mapped 1:1 to graph nodes (incl. Baron Nashor, Rakan, Smeech, Sona) | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
-| **Prismatic Tour Quests** | **5 / 5** (Heartsteel, Ionic Spark, K/DA, Pentakill, True Damage) | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
-| **Patch Ledger** | `19.2b` hotfix (Dec 18, 2026: Annie shield, Jax attack) + `19.2` (Dec 15, 2026) | Verified against live CDragon vars |
-
-![Hexline Empty State](./docs/assets/demo-empty-desktop.png)
+| **Champions** | **94** (`15×1c, 18×2c, 16×3c, 22×4c, 19×5c, 4×7c`) incl. dual Akali (`akali_kda`, `akali_true_damage`) | CDragon `en_us.json` + `vi_vn.json` (joined by `apiName`) |
+| **Core Stats & Scaling** | **0 nulls** (`armor`, `mr`, `ad`, `attackSpeed`, `mana`, `range`, `critChance`); resolved `1★–4★` ability scaling | [`set19_full_demo.json`](./apps/frontend/public/data/set19_full_demo.json) (**662.0 KiB**, lazy-loaded) |
+| **Traits** | **50** (13 Bands, 14 Classes, 21 Solo Artists, 2 Systems) w/ per-breakpoint effects & unit rosters | CDragon `en_us.json` + `vi_vn.json` |
+| **Items** | **158** (`10` components · `52` combined · `44` radiants · `31` artifacts · `21` emblems) | Reverse-craft matrix & `21/21` emblem trait links |
+| **Augments** | **391** (incl. `9` Prismatic Tour & `7` Hero augments) | CDragon `DA_` namespace |
+| **Champion Unlocks** | **32 / 32** EN + VI quests + reverse `Catalyst -> Unlocks` links | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
+| **Prismatic Tour Quests** | **5 / 5** (Heartsteel, Ionic Spark, K/DA, Pentakill, True Damage) | EN + VI |
+| **Official Icons** | Live CDragon PNGs via `<GameIcon>` with clean monogram fallback | `120 / 120` loaded in Builder, `0` fallbacks |
 
 ---
 
@@ -45,25 +46,19 @@
 
 ```mermaid
 flowchart LR
-    U["Player / Reviewer (Hexline UI)"] --> FF{"Feature Flag\nDEMO vs LOCAL"}
-    FF -- "DEMO (default)" --> D["Grounded Set 19 Engine\n(Patch 19.2b Snapshot)"]
+    U["Player / Reviewer (Hexline UI: Codex | Coach | Builder)"] --> FF{"Feature Flag\nDEMO vs LOCAL"}
+    FF -- "DEMO (default)" --> D["Bilingual Set 19 Engine\n(lazy set19_full_demo.json, 662 KiB)"]
     FF -- "LOCAL (?mode=local)" --> API["FastAPI Backend\n(Single-Pass Retrieval + SSE)"]
     API --> R["QueryRouter\n(Exact Entity Matcher)"]
     R --> KG["NetworkX Knowledge Graph\n94 Units · 50 Traits · 32 Unlocks · 5 Quests"]
     R --> RAG["Supabase pgvector HNSW\nRRF Hybrid Search (1024-dim)"]
     KG -- "EXACT VERIFIED DATA" --> LLM["Ollama Local Runtime\nqwen3:4b + qwen3-embedding:0.6b"]
     RAG -- "Reranked Chunks" --> LLM
-    CD["Riot CommunityDragon\nen_us.json / vi_vn.json"] --> AD["cdragon_adapter.py"]
+    CD["Riot CommunityDragon\nen_us.json + vi_vn.json"] --> AD["cdragon_adapter.py\n+ export_demo_index.py"]
     AD --> KG
+    AD --> D
     N8N["n8n Patch Monitor\n(Bearer API Key)"] --> API
 ```
-
-| Architectural Choice | Why Chosen |
-|---|---|
-| **Graph-first `EXACT VERIFIED DATA` injection** | Injects raw CDragon base stats, `1★–4★` scaling, Unlock quest, and Patch `19.2`/`19.2b` deltas into the system prompt **before** RAG chunks so `qwen3:4b` never guesses numbers. |
-| **`qwen3:4b` + `qwen3-embedding:0.6b` (1024-dim)** | ~3.1 GB disk, ~5.5 GB VRAM; matches `VECTOR(1024)` in [`0005_rag2_entity_filter_and_rrf.sql`](./supabase/migrations/0005_rag2_entity_filter_and_rrf.sql) with zero truncation loss and bilingual VI/EN support. |
-| **Collision-safe Knowledge Graph** | Automatically namespaces same-named entities (e.g. `Ionic Spark` band trait vs `item_ionic_spark` craftable item) and separates dual Akali (`akali_kda` / `akali_true_damage`). |
-| **Backstage Obsidian + 1px Prismatic Hairline UI** | No rainbow slop, no purple neon glows; restrained OKLCH slate + Stage Amber with a single 1px `.prismatic-hairline` on the shell edge and 7-cost headliner cards ([`PRODUCT.md`](./PRODUCT.md), [`DESIGN.md`](./DESIGN.md)). |
 
 ---
 
@@ -71,21 +66,19 @@ flowchart LR
 
 | Check | Result | Evidence |
 |---|---|---|
-| **Set 19 Backend Suite (`pytest`)** | **24 / 24 PASS** (0.67s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
-| **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false` recorded) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
+| **Set 19 Backend Suite (`pytest`)** | **26 / 26 PASS** (0.54s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
+| **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, JS `489.04 kB` (`149.84 kB` gzip), CSS `41.60 kB` (`7.76 kB` gzip) | [`apps/frontend/`](./apps/frontend) |
+| **Headless Chrome CDP QA (4 breakpoints)** | **0 console errors, 0 JS exceptions, 0 leaks, 0 overflow** (`1440/1280/768/375px`); `120/120` Builder `<GameIcon>` loaded | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **n8n workflow JSON validation** | **4 / 4 valid**, 0 duplicate keys | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, 0 errors (34.56 kB CSS) | [`apps/frontend/`](./apps/frontend) |
-| **Headless Chrome CDP QA (4 breakpoints)** | **0 console errors, 0 failed requests, 0 overflow** (`1440/1280/768/375px`) | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Secret audit (`git log -p -- infra/.env`)** | **0 real secrets leaked**; `infra/.env` untracked | Repo hygiene pass |
-
-> **Honest Local Runtime Note:** Docker Desktop daemon and portable Ollama (`.tools/ollama/ollama.exe`) were not running on this audit host, so `DEMO` mode is fully verified end-to-end while `LOCAL` container/LLM startup is ready for 1-command launch below.
 
 ---
 
 ## 5. Quick Start
 
 ### Option A — Zero-Setup Recruiter Demo Mode (No GPU / No Docker / No DB)
-Open the hosted build directly at **[https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)**, or run locally:
+Open **[https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)** directly, or build locally:
 ```powershell
 cd apps/frontend
 npm install
@@ -100,9 +93,10 @@ npm run preview
    ```powershell
    .\scripts\start-local-ollama.ps1 -PullDefaults
    ```
-3. **Refresh Set 19 data pack anytime from live Riot CommunityDragon:**
+3. **Refresh Set 19 backend pack + bilingual demo JSON from live CommunityDragon:**
    ```powershell
    .\.venv\Scripts\python.exe -B apps/backend/scripts/cdragon_adapter.py --build-set19 --with-vi
+   .\.venv\Scripts\python.exe -B apps/backend/scripts/export_demo_index.py
    ```
 4. **Apply Supabase migrations `0001..0005`, then ingest Set 19 into pgvector (`VECTOR(1024)`):**
    ```powershell
@@ -117,16 +111,16 @@ npm run preview
 ### Run Verification Suite
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest apps/backend/tests -v
-cd apps/frontend; npm exec tsc -- --noEmit; npm run build
+cd apps/frontend; .\node_modules\.bin\tsc.cmd --noEmit; npm run build
 ```
 
 ---
 
 ## Key Repository Map
 - [`apps/backend/data/`](./apps/backend/data) — Official Set 19 CDragon pack & Patch 19.2b mechanics/unlock overlay
-- [`apps/backend/scripts/`](./apps/backend/scripts) — `cdragon_adapter.py`, `ingest_tft_set19.py`, historical smoke test
+- [`apps/backend/scripts/`](./apps/backend/scripts) — `cdragon_adapter.py`, `export_demo_index.py`, `ingest_tft_set19.py`
 - [`apps/backend/app/`](./apps/backend/app) — FastAPI routes, NetworkX Knowledge Graph, exact-stat `QueryRouter`, RRF retrieval
-- [`apps/frontend/`](./apps/frontend) — React + TypeScript + Tailwind v4 `Hexline` UI, `UnitStatsGrid`, `UnlockBadge`, Feature Flags
+- [`apps/frontend/`](./apps/frontend) — React + TypeScript + Tailwind v4 `Hexline` UI (`Codex | Coach | Builder`, `<GameIcon>`, EN/VI)
 - [`supabase/migrations/`](./supabase/migrations) — pgvector HNSW schema & `0005_rag2_entity_filter_and_rrf.sql`
 - [`n8n/workflows/`](./n8n/workflows) — `patch_monitor.json`, `patch_check.json`, `obsidian_ingest.json`
 - [`PRODUCT.md`](./PRODUCT.md) & [`DESIGN.md`](./DESIGN.md) — `Hexline` product register & Prismatic Tour Backstage tokens

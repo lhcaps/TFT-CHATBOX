@@ -89,6 +89,157 @@ NON_AUGMENT_ITEM_SUBSTRINGS = (
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"[ \t]+")
 _NORM_RE = re.compile(r"[^a-z0-9]+")
+_ICON_TOKEN_MAP = {
+    "%i:scaleap%": "AP",
+    "%i:scalead%": "AD",
+    "%i:scalehealth%": "HP",
+    "%i:scalearmor%": "ARM",
+    "%i:scalemr%": "MR",
+    "%i:scaleas%": "AS",
+    "%i:scalecrit%": "Crit",
+    "%i:scalesv%": "Omnivamp",
+    "%i:scaleda%": "DA",
+    "%i:scaledr%": "DR",
+    "%i:scalemana%": "Mana",
+    "%i:scalemanaregen%": "Mana Regen",
+    "%i:scalehealthregen%": "HP Regen",
+    "%i:scaleomni%": "Omnivamp",
+    "%i:mana%": "Mana",
+    "%i:star%": "★",
+    "%i:gold%": "g",
+    "%i:scalesp%": "AP",
+    "%i:rankgold%": "",
+    "%i:tfthex%": "",
+}
+_PERCENT_ICON_RE = re.compile(r"%i:[^%]+%", re.IGNORECASE)
+_AT_EXPR_RE = re.compile(r"@([^@]+)@")
+_VAR_SUFFIXES = ("calc1", "calc2", "calc3", "modified", "total", "tooltip")
+
+
+def normalize_icon_url(raw_path: str | None) -> str:
+    """Normalize a CDragon asset path into a live PNG URL on raw.communitydragon.org."""
+    if not raw_path:
+        return ""
+    p = str(raw_path).strip().lower().lstrip("/")
+    for ext in (".tex", ".dds"):
+        if p.endswith(ext):
+            p = p[: -len(ext)] + ".png"
+    return f"https://raw.communitydragon.org/latest/game/{p}"
+
+
+def _format_num(val: float | int) -> str:
+    if isinstance(val, bool):
+        return str(int(val))
+    f = float(val)
+    if abs(f - round(f)) < 1e-6:
+        return str(int(round(f)))
+    return f"{f:.2f}".rstrip("0").rstrip(".")
+
+
+def _lookup_var(name: str, variables: dict[str, Any]) -> Any:
+    if not variables:
+        return None
+    if name in variables:
+        return variables[name]
+    low = name.lower()
+    lower_map = {k.lower(): v for k, v in variables.items()}
+    if low in lower_map:
+        return lower_map[low]
+    # Try stripping common Riot suffixes/prefixes
+    stripped = low
+    for pref in ("modified", "total", "tooltip", "base"):
+        if stripped.startswith(pref) and len(stripped) > len(pref):
+            cand = stripped[len(pref):]
+            if cand in lower_map:
+                return lower_map[cand]
+    for suf in _VAR_SUFFIXES:
+        if stripped.endswith(suf) and len(stripped) > len(suf):
+            cand = stripped[: -len(suf)]
+            if cand in lower_map:
+                return lower_map[cand]
+    # Handle trailing _1 / _2 style aliases
+    if "_" in low:
+        base = low.rsplit("_", 1)[0]
+        if base in lower_map:
+            return lower_map[base]
+    return None
+
+
+def resolve_cdragon_text(
+    raw: str | None,
+    variables: dict[str, Any] | None = None,
+    is_star_vars: bool = False,
+    preserve_newlines: bool = False,
+) -> str:
+    """Resolve CDragon @var@, @var*100@, %i:...% icons, and HTML tags cleanly."""
+    if not raw:
+        return ""
+    s = str(raw).replace("&nbsp;", " ").replace("—", "-").replace("–", "-")
+    if preserve_newlines:
+        s = re.sub(r"<br\s*/?>", "\n", s, flags=re.IGNORECASE)
+    else:
+        s = re.sub(r"<br\s*/?>", " ", s, flags=re.IGNORECASE)
+
+    # Replace known %i:...% tokens
+    def _rep_icon(m: re.Match[str]) -> str:
+        tok = m.group(0).lower()
+        return _ICON_TOKEN_MAP.get(tok, "")
+
+    s = _PERCENT_ICON_RE.sub(_rep_icon, s)
+
+    # Resolve @VarName@ and @VarName*100@ expressions
+    def _rep_at(m: re.Match[str]) -> str:
+        expr = m.group(1).strip()
+        mult = 1.0
+        var_name = expr
+        if "*" in expr:
+            parts = expr.split("*", 1)
+            var_name = parts[0].strip()
+            try:
+                mult = float(parts[1].strip())
+            except ValueError:
+                mult = 1.0
+        val = _lookup_var(var_name, variables or {})
+        if val is None:
+            return ""
+        if is_star_vars and isinstance(val, dict):
+            nums = []
+            for star in ("1", "2", "3"):
+                sv = val.get(star)
+                if isinstance(sv, (int, float)):
+                    nums.append(_format_num(sv * mult))
+            if not nums:
+                return ""
+            if len(set(nums)) == 1:
+                return nums[0]
+            return "/".join(nums)
+        if is_star_vars and isinstance(val, list) and len(val) >= 2:
+            nums = []
+            for star in (1, 2, 3):
+                if star < len(val) and isinstance(val[star], (int, float)):
+                    nums.append(_format_num(val[star] * mult))
+            if not nums:
+                return ""
+            if len(set(nums)) == 1:
+                return nums[0]
+            return "/".join(nums)
+        if isinstance(val, (int, float)):
+            return _format_num(val * mult)
+        if isinstance(val, str):
+            return val
+        return ""
+
+    s = _AT_EXPR_RE.sub(_rep_at, s)
+    s = _TAG_RE.sub("", s)
+    s = s.replace("{", "").replace("}", "")
+    # Clean leftover empty tokens created by omitted internal vars
+    s = re.sub(r"\(\s*\)", "", s)
+    s = re.sub(r"\s+([,.;:!?%])", r"\1", s)
+    s = re.sub(r"(?<!\d)%\s*(?=[,.;:)]|\s|$)", "", s) if "% " in s and re.search(r"(?<!\d)%", s) else s
+    if preserve_newlines:
+        lines = [_WS_RE.sub(" ", line).strip() for line in s.splitlines()]
+        return "\n".join(line for line in lines if line)
+    return _WS_RE.sub(" ", s.replace("\n", " ")).strip()
 
 
 def normalize_node_id(name: str) -> str:

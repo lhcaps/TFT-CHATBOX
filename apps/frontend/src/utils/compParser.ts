@@ -135,10 +135,39 @@ export function parseCompBlocks(content: string): CompBlock[] {
   return blocks;
 }
 
-// ─── Entity Marker Parser ─────────────────────────────────────────────────────
+// ─── Entity Marker Parser (Balanced-Brace Scanner) ───────────────────────────
 
-/** Entity marker regex — matches complete or partial JSON starting with {"type": */
-const ENTITY_MARKER_RE = /\{"type":\s*"(champion|item|trait|augment)"[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
+const ENTITY_START_RE = /\{"type":\s*"(?:champion|item|trait|augment)"/g;
+
+/** Find the closing brace index for a JSON object starting at `start`, handling strings & escapes. */
+function findBalancedJsonEnd(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
 
 /** Validates that a string is valid JSON and has a known entity type */
 export function tryParseEntity(raw: string): EntityCard | null {
@@ -161,16 +190,19 @@ export class EntityMarkerBuffer {
     const entities: EntityCard[] = [];
     this.buffer += token;
 
-    let match;
-    ENTITY_MARKER_RE.lastIndex = 0;
-
-    while ((match = ENTITY_MARKER_RE.exec(this.buffer)) !== null) {
-      const candidate = match[0];
+    ENTITY_START_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = ENTITY_START_RE.exec(this.buffer)) !== null) {
+      const endIdx = findBalancedJsonEnd(this.buffer, match.index);
+      if (endIdx < 0) break;
+      const candidate = this.buffer.slice(match.index, endIdx + 1);
       const parsed = tryParseEntity(candidate);
       if (parsed) {
         entities.push(parsed);
-        this.buffer = this.buffer.slice(0, match.index) + this.buffer.slice(match.index + candidate.length);
-        ENTITY_MARKER_RE.lastIndex = 0;
+        this.buffer = this.buffer.slice(0, match.index) + this.buffer.slice(endIdx + 1);
+        ENTITY_START_RE.lastIndex = 0;
+      } else {
+        ENTITY_START_RE.lastIndex = endIdx + 1;
       }
     }
 
@@ -206,24 +238,30 @@ export function parseEntityBlocks(content: string): ContentBlock[] {
   return blocks;
 }
 
-/** Helper: scan text for entity marker patterns and add as blocks */
+/** Helper: scan text for balanced JSON entity markers and emit typed blocks */
 function parseEntityMarkersInText(text: string, blocks: ContentBlock[]): void {
-  const markerRe = /\{"type":\s*"(champion|item|trait|augment)"[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g;
+  ENTITY_START_RE.lastIndex = 0;
   let lastEnd = 0;
-  let m;
+  let m: RegExpExecArray | null;
 
-  while ((m = markerRe.exec(text)) !== null) {
+  while ((m = ENTITY_START_RE.exec(text)) !== null) {
+    if (m.index < lastEnd) continue;
+    const endIdx = findBalancedJsonEnd(text, m.index);
+    if (endIdx < 0) break;
+
     if (m.index > lastEnd) {
       const textPart = text.slice(lastEnd, m.index).trim();
       if (textPart) blocks.push({ kind: 'text', raw: textPart });
     }
-    const parsed = tryParseEntity(m[0]);
+    const candidate = text.slice(m.index, endIdx + 1);
+    const parsed = tryParseEntity(candidate);
     if (parsed) {
-      blocks.push({ kind: 'entity', raw: m[0], entity: parsed });
+      blocks.push({ kind: 'entity', raw: candidate, entity: parsed });
     } else {
-      blocks.push({ kind: 'text', raw: '`' + m[0] + '`' });
+      blocks.push({ kind: 'text', raw: '`' + candidate + '`' });
     }
-    lastEnd = m.index + m[0].length;
+    lastEnd = endIdx + 1;
+    ENTITY_START_RE.lastIndex = lastEnd;
   }
 
   if (lastEnd < text.length) {
