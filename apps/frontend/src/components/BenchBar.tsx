@@ -9,6 +9,7 @@ import {
   type MergeCandidate,
 } from '../builder/benchEngine';
 import type { BuilderIndex } from '../builder/boardRules';
+import type { ConsumableKind } from '../builder/consumablesEngine';
 import type { RollOddsResult } from '../builder/rollOddsEngine';
 
 interface BenchBarProps {
@@ -20,8 +21,9 @@ interface BenchBarProps {
   sellSuggestion: BenchSellSuggestion | null;
   topRollOdds: RollOddsResult | null;
   contestedMode: boolean;
+  armedConsumable?: ConsumableKind | null;
   onToggleContested: () => void;
-  onDropToBench: (benchIdx: number, data: { unitId?: string; fromBoard?: string; fromBench?: number }) => void;
+  onDropToBench: (benchIdx: number, data: { unitId?: string; fromBoard?: string; fromBench?: number; consumable?: ConsumableKind }) => void;
   onSellDrop: (data: { fromBoard?: string; fromBench?: number }) => void;
   onClickBenchSlot: (benchIdx: number) => void;
   onMerge: (candidate: MergeCandidate) => void;
@@ -42,6 +44,7 @@ const BenchSlot = memo(function BenchSlot({
   lang,
   copyInfo,
   isSellHighlight,
+  isConsumableTarget,
   onDrop,
   onClick,
 }: {
@@ -51,6 +54,7 @@ const BenchSlot = memo(function BenchSlot({
   lang: UiLang;
   copyInfo: CopyCountInfo | null;
   isSellHighlight: boolean;
+  isConsumableTarget: boolean;
   onDrop: (idx: number, e: React.DragEvent) => void;
   onClick: (idx: number) => void;
 }) {
@@ -72,11 +76,13 @@ const BenchSlot = memo(function BenchSlot({
             : `Bench ${idx + 1}`
       }
       className={`relative h-11 rounded border flex items-center justify-center overflow-hidden cursor-pointer ${
-        isSellHighlight
-          ? 'border-warn bg-warn-soft/35'
-          : unit
-            ? 'border-border-strong bg-canvas hover:border-amber-border'
-            : 'border-dashed border-border bg-canvas/40'
+        isConsumableTarget
+          ? 'border-amber-accent bg-amber-soft/50'
+          : isSellHighlight
+            ? 'border-warn bg-warn-soft/35'
+            : unit
+              ? 'border-border-strong bg-canvas hover:border-amber-border'
+              : 'border-dashed border-border bg-canvas/40'
       }`}
     >
       {unit && slot && (
@@ -84,9 +90,7 @@ const BenchSlot = memo(function BenchSlot({
           <img
             src={unit.icon}
             alt={unit.displayName}
-            loading="lazy"
             decoding="async"
-            referrerPolicy="no-referrer"
             className="w-full h-full object-cover pointer-events-none"
           />
           <span
@@ -114,6 +118,7 @@ export function BenchBar({
   sellSuggestion,
   topRollOdds,
   contestedMode,
+  armedConsumable = null,
   onToggleContested,
   onDropToBench,
   onSellDrop,
@@ -125,6 +130,7 @@ export function BenchBar({
 
   const handleDropSlot = (idx: number, e: React.DragEvent) => {
     e.preventDefault();
+    const consumable = e.dataTransfer.getData('application/x-tft-consumable') as ConsumableKind | '';
     const fromBoard = e.dataTransfer.getData('application/x-hex-move');
     const fromBenchRaw = e.dataTransfer.getData('application/x-bench-move');
     const unitId = e.dataTransfer.getData('application/x-tft-unit');
@@ -132,6 +138,7 @@ export function BenchBar({
       unitId: unitId || undefined,
       fromBoard: fromBoard || undefined,
       fromBench: fromBenchRaw !== '' ? Number(fromBenchRaw) : undefined,
+      consumable: consumable || undefined,
     });
   };
 
@@ -158,6 +165,7 @@ export function BenchBar({
             lang={lang}
             copyInfo={slot ? copiesMap.get(slot.unitId) ?? null : null}
             isSellHighlight={sellSet.has(idx)}
+            isConsumableTarget={Boolean(armedConsumable && slot && armedConsumable !== 'anvil')}
             onDrop={handleDropSlot}
             onClick={onClickBenchSlot}
           />

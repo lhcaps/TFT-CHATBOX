@@ -35,6 +35,15 @@ from cdragon_adapter import (
 PACK_PATH = BACKEND_ROOT / "data" / "tft_set19_patch19_2b_data_pack.json"
 MECH_PATH = BACKEND_ROOT / "data" / "tft_set19_mechanics_19_2b.json"
 OUT_JSON_PATH = REPO_ROOT / "apps" / "frontend" / "public" / "data" / "set19_full_demo.json"
+LOCAL_ICONS_ROOT = REPO_ROOT / "apps" / "frontend" / "public" / "icons"
+
+
+def resolve_icon_path(kind: str, entity_id: str, remote_url: str) -> str:
+    """Prefer bundled local 64x64 WebP icon; fall back to remote CDragon URL."""
+    local_file = LOCAL_ICONS_ROOT / kind / f"{entity_id}.webp"
+    if local_file.exists() and local_file.stat().st_size > 0:
+        return f"/icons/{kind}/{entity_id}.webp"
+    return remote_url
 
 _ROW_RE = re.compile(r"<row>(.*?)</row>", re.IGNORECASE | re.DOTALL)
 _WS_RE = re.compile(r"\s+")
@@ -476,9 +485,10 @@ def main() -> None:
             display_name = "Akali (True Damage)"
             vi_name = "Akali (True Damage)"
 
-        icon_url = normalize_icon_url(
+        remote_icon_url = normalize_icon_url(
             en_raw.get("tileIcon") or en_raw.get("squareIcon") or en_raw.get("icon")
         )
+        icon_url = resolve_icon_path("champions", cid, remote_icon_url)
         ab_vars = (c.get("ability") or {}).get("variables") or {}
         ab_en_desc = resolve_cdragon_text(
             (en_raw.get("ability") or {}).get("desc"),
@@ -600,7 +610,7 @@ def main() -> None:
             "name": t["name"],
             "viName": resolve_cdragon_text(vi_raw.get("name") or t["name"]),
             "category": str(t.get("category") or "band"),
-            "icon": normalize_icon_url(en_raw.get("icon")),
+            "icon": resolve_icon_path("traits", t["id"], normalize_icon_url(en_raw.get("icon"))),
             "breakpoints": [int(b) for b in (t.get("breakpoints") or [])],
             "desc": intro_en,
             "viDesc": intro_vi,
@@ -678,7 +688,7 @@ def main() -> None:
                 "viName": resolve_cdragon_text(vi_raw.get("name") or it["name"]),
                 "tier": tier,
                 "category": map_item_category(it["name"], tier, effects),
-                "icon": normalize_icon_url(en_raw.get("icon")),
+                "icon": resolve_icon_path("items", iid, normalize_icon_url(en_raw.get("icon"))),
                 "componentIds": comp_ids,
                 "recipe": recipe_en,
                 "viRecipe": recipe_vi,
@@ -752,7 +762,7 @@ def main() -> None:
             "tier": str(a.get("tier") or "Silver"),
             "isHero": is_hero,
             "isPrismaticTour": is_prismatic_tour,
-            "icon": normalize_icon_url(en_raw.get("icon")),
+            "icon": resolve_icon_path("augments", aid, normalize_icon_url(en_raw.get("icon"))),
         })
     augments.sort(key=lambda x: (0 if x["isPrismaticTour"] else 1 if x["isHero"] else 2, x["tier"], x["name"]))
 
@@ -817,16 +827,19 @@ def main() -> None:
     _assert_no_leaks(serialized)
 
     if not args.skip_http_check:
-        sample_champ = next(c for c in champions if c["id"] == "baron_nashor")
-        sample_trait = next(t for t in traits if t["id"] == "arcanist")
-        sample_item = next(i for i in items if i["id"] == "adaptive_helm")
-        sample_aug = next(a for a in augments if a["isPrismaticTour"])
-        _verify_icon_http([
-            ("champion(baron_nashor)", sample_champ["icon"]),
-            ("trait(arcanist)", sample_trait["icon"]),
-            ("item(adaptive_helm)", sample_item["icon"]),
-            (f"augment({sample_aug['id']})", sample_aug["icon"]),
-        ])
+        checks = []
+        for label, sample in (
+            ("champion(baron_nashor)", next(c for c in champions if c["id"] == "baron_nashor")),
+            ("trait(arcanist)", next(t for t in traits if t["id"] == "arcanist")),
+            ("item(adaptive_helm)", next(i for i in items if i["id"] == "adaptive_helm")),
+            ("augment(prismatic)", next(a for a in augments if a["isPrismaticTour"])),
+        ):
+            if sample["icon"].startswith("http"):
+                checks.append((label, sample["icon"]))
+        if checks:
+            _verify_icon_http(checks)
+        else:
+            print("All 4 spot-check icons are served from local /icons/*.webp (skipping remote HEAD check).")
 
     OUT_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON_PATH.write_text(serialized, encoding="utf-8")

@@ -173,8 +173,38 @@ def test_full_demo_zero_template_leaks_and_relations(full_demo):
     assert all(e.get("grantsTraitId") for e in emblems)
 
     for sample in (champs["baron_nashor"], items["adaptive_helm"], full_demo["traits"][0], full_demo["augments"][0]):
-        assert sample["icon"].startswith("https://raw.communitydragon.org/latest/game/")
-        assert sample["icon"].endswith(".png")
+        ic = sample["icon"]
+        assert (ic.startswith("/icons/") and ic.endswith(".webp")) or (
+            ic.startswith("https://raw.communitydragon.org/latest/game/") and ic.endswith(".png")
+        ), f"Unexpected icon URL: {ic}"
+
+
+def test_local_webp_icons_exist_and_valid(full_demo):
+    public_dir = REPO_ROOT / "apps" / "frontend" / "public"
+
+    def assert_webp(icon_path: str, label: str) -> None:
+        assert icon_path.startswith("/icons/") and icon_path.endswith(".webp"), f"{label} not local WebP: {icon_path}"
+        fp = public_dir / icon_path.lstrip("/")
+        assert fp.exists() and fp.stat().st_size > 16, f"Missing/empty WebP for {label}: {fp}"
+        head = fp.read_bytes()[:12]
+        assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", f"Invalid WebP header for {label}: {fp}"
+
+    assert len(full_demo["champions"]) == 94
+    for c in full_demo["champions"]:
+        assert_webp(c["icon"], f"champion:{c['id']}")
+
+    assert len(full_demo["traits"]) == 50
+    for t in full_demo["traits"]:
+        assert_webp(t["icon"], f"trait:{t['id']}")
+
+    assert len(full_demo["items"]) == 158
+    for i in full_demo["items"]:
+        assert_webp(i["icon"], f"item:{i['id']}")
+
+    featured = [a for a in full_demo["augments"] if a.get("isPrismaticTour") or a.get("isHero")]
+    assert len(featured) == 16
+    for a in featured:
+        assert_webp(a["icon"], f"augment:{a['id']}")
 
 
 def test_builder_playbooks_and_slam_ids_exist_in_full_demo(full_demo):

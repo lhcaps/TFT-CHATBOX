@@ -4,7 +4,7 @@ import { Button } from '~/components/ui/button';
 import { Textarea } from '~/components/ui/textarea';
 import type { UiLang } from '../api/types';
 import type { Set19FullData } from '../demo/set19FullLoader';
-import { normalizeQuery } from '../demo/demoEngine';
+import { smartSearch } from '../builder/smartSearch';
 import { GameIcon } from './GameIcon';
 
 interface ComposerProps {
@@ -57,88 +57,66 @@ export function Composer({
 
   const suggestions = useMemo<AutocompleteItem[]>(() => {
     if (!enableAutocomplete || !data) return [];
-    const q = normalizeQuery(input);
-    if (q.length < 2 || q.length > 36) return [];
+    const trimmed = input.trim();
+    if (trimmed.length < 2 || trimmed.length > 36) return [];
 
-    const out: Array<AutocompleteItem & { score: number }> = [];
-    const push = (item: AutocompleteItem, en: string, vi: string, base: number) => {
-      const ne = normalizeQuery(en);
-      const nv = normalizeQuery(vi);
-      let score = 0;
-      if (ne.startsWith(q) || nv.startsWith(q)) score = base + 20;
-      else if (ne.includes(q) || nv.includes(q)) score = base;
-      if (score > 0) out.push({ ...item, score });
-    };
-
+    type Entry = AutocompleteItem & { names: string[]; keywords: string[] };
+    const pool: Entry[] = [];
     for (const c of data.champions) {
       const name = lang === 'vi' ? c.viName : c.displayName;
-      push(
-        {
-          id: `u-${c.id}`,
-          kind: 'unit',
-          title: name,
-          sub: `${c.cost}g · ${c.traits[0] ?? ''}`,
-          icon: c.icon,
-          query: lang === 'vi' ? `${name} build đồ gì?` : `${c.displayName} stats and build`,
-        },
-        c.displayName,
-        c.viName,
-        40,
-      );
+      pool.push({
+        id: `u-${c.id}`,
+        kind: 'unit',
+        title: name,
+        sub: `${c.cost}g · ${c.traits[0] ?? ''}`,
+        icon: c.icon,
+        query: lang === 'vi' ? `${name} build đồ gì?` : `${c.displayName} stats and build`,
+        names: [c.displayName, c.viName, c.name],
+        keywords: [...c.traits, ...c.viTraits],
+      });
     }
     for (const t of data.traits) {
       const name = lang === 'vi' ? t.viName : t.name;
-      push(
-        {
-          id: `t-${t.id}`,
-          kind: 'trait',
-          title: name,
-          sub: `${t.category.replace('_', ' ')} · ${t.breakpoints.join('/') || '-'}`,
-          icon: t.icon,
-          query: name,
-        },
-        t.name,
-        t.viName,
-        32,
-      );
+      pool.push({
+        id: `t-${t.id}`,
+        kind: 'trait',
+        title: name,
+        sub: `${t.category.replace('_', ' ')} · ${t.breakpoints.join('/') || '-'}`,
+        icon: t.icon,
+        query: name,
+        names: [t.name, t.viName],
+        keywords: [t.category],
+      });
     }
     for (const it of data.items) {
       const name = lang === 'vi' ? it.viName : it.name;
-      push(
-        {
-          id: `i-${it.id}`,
-          kind: 'item',
-          title: name,
-          sub: `${it.tier} · ${it.category}`,
-          icon: it.icon,
-          query: it.tier === 'component'
-            ? (lang === 'vi' ? `${it.viName} ghép được những đồ gì?` : `What does ${it.name} build into?`)
-            : name,
-        },
-        it.name,
-        it.viName,
-        28,
-      );
+      pool.push({
+        id: `i-${it.id}`,
+        kind: 'item',
+        title: name,
+        sub: `${it.tier} · ${it.category}`,
+        icon: it.icon,
+        query: it.tier === 'component'
+          ? (lang === 'vi' ? `${it.viName} ghép được những đồ gì?` : `What does ${it.name} build into?`)
+          : name,
+        names: [it.name, it.viName],
+        keywords: [it.tier, it.category],
+      });
     }
     for (const a of data.augments) {
       const name = lang === 'vi' ? a.viName : a.name;
-      push(
-        {
-          id: `a-${a.id}`,
-          kind: 'augment',
-          title: name,
-          sub: `${a.tier}${a.isPrismaticTour ? ' · Tour' : a.isHero ? ' · Hero' : ''}`,
-          icon: a.icon,
-          query: lang === 'vi' ? `lõi ${name}` : `${a.name} augment`,
-        },
-        a.name,
-        a.viName,
-        20,
-      );
+      pool.push({
+        id: `a-${a.id}`,
+        kind: 'augment',
+        title: name,
+        sub: `${a.tier}${a.isPrismaticTour ? ' · Tour' : a.isHero ? ' · Hero' : ''}`,
+        icon: a.icon,
+        query: lang === 'vi' ? `lõi ${name}` : `${a.name} augment`,
+        names: [a.name, a.viName],
+        keywords: [a.tier],
+      });
     }
-
-    out.sort((a, b) => b.score - a.score || a.title.length - b.title.length);
-    return out.slice(0, 6);
+    return smartSearch(trimmed, pool, (e) => ({ id: e.id, names: e.names, keywords: e.keywords }), 6);
   }, [enableAutocomplete, data, input, lang]);
 
   useEffect(() => {

@@ -5,6 +5,8 @@ import {
   formatMetaCompMarkdown,
   type MetaCompDef,
 } from './demoData';
+import { smartSearch } from '../builder/smartSearch';
+import { formatEncyclopediaMarkdown, searchEncyclopedia } from '../builder/tftEncyclopedia';
 import {
   loadSet19FullData,
   type Set19AugmentFull,
@@ -705,6 +707,42 @@ function buildDemoReply(
     return evaluateCoachSpot(inferredSpot, importedBoardIds ?? [], lang, data);
   }
 
+  // 0. Challenger Fundamentals Encyclopedia (Set 1-19 timeless principles)
+  const isEncyclopediaQuery =
+    norm.startsWith('guide ') ||
+    norm.startsWith('cam nang') ||
+    norm.includes('luat 30') ||
+    norm.includes('30g rule') ||
+    norm.includes('30 vang') ||
+    norm.includes('chon 3 loi') ||
+    norm.includes('cach chon loi') ||
+    norm.includes('3 loi') ||
+    norm.includes('kinh te chuoi') ||
+    norm.includes('30 hp') ||
+    norm.includes('top 4') ||
+    norm.includes('rolldown') ||
+    norm.includes('fundamental') ||
+    norm.includes('encyclopedia');
+  if (isEncyclopediaQuery) {
+    const chapters = searchEncyclopedia(message, lang);
+    if (chapters.length > 0) {
+      return {
+        text: formatEncyclopediaMarkdown(chapters, lang),
+        citations: [
+          {
+            id: 'encyclopedia-fundamentals',
+            source: 'Hexline Challenger Fundamentals (Set 1-19)',
+            heading: lang === 'vi' ? 'Nguyên lý chiến thuật nền tảng' : 'Timeless Tactical Principles',
+            text: lang === 'vi'
+              ? 'Tổng hợp nguyên lý kinh tế, lên cấp, chọn 3 lõi và xếp bài (không giả lập winrate Match-V1).'
+              : 'Synthesized economy, leveling, augment balance, and positioning fundamentals (no fabricated Match-V1 winrates).',
+            score: 1.0,
+          },
+        ],
+      };
+    }
+  }
+
   // 1. Champion Comparison (2+ units matched with compare trigger)
   if (matchedChamps.length >= 2 && isCompareIntent(norm)) {
     return formatChampionComparison(matchedChamps[0], matchedChamps[1], lang, data);
@@ -907,6 +945,52 @@ function buildDemoReply(
           '- **5-cost / 7-cost buffs:** Aphelios AD `60 -> 65`, Dr. Mundo ARM/MR `60 -> 65`, Nunu Disco casts `6 -> 5`, Smeech damage and armor buffed.',
         ];
     return { text: lines.join('\n'), citations: [DEMO_CITATIONS.cdragon, DEMO_CITATIONS.mechanics] };
+  }
+
+  // 11. Smart Fuzzy Fallback for short typo/alias queries (e.g. "malzaha", "guinsso", "hedg fund")
+  if (norm.length >= 4 && norm.split(' ').length <= 4) {
+    const fuzzyChamp = smartSearch(
+      message,
+      data.champions,
+      (c) => ({ id: c.id, names: [c.displayName, c.viName, c.name] }),
+      1,
+    );
+    if (fuzzyChamp.length > 0) {
+      const c = fuzzyChamp[0];
+      const header = lang === 'vi'
+        ? `Kết quả gần đúng cho **${c.viName}** (${c.cost}g) [1]:`
+        : `Closest Set 19 match: **${c.displayName}** (${c.cost}g) [1]:`;
+      return { text: [header, buildChampionEntityJson(c, lang)].join('\n'), citations: [DEMO_CITATIONS.cdragon] };
+    }
+    const fuzzyItem = smartSearch(
+      message,
+      data.items,
+      (it) => ({ id: it.id, names: [it.name, it.viName] }),
+      1,
+    );
+    if (fuzzyItem.length > 0) {
+      const it = fuzzyItem[0];
+      const header = lang === 'vi'
+        ? `Kết quả gần đúng cho trang bị **${it.viName}** (${it.name}) [1]:`
+        : `Closest Set 19 item match: **${it.name}** [1]:`;
+      return { text: [header, buildItemEntityJson(it, lang, data)].join('\n'), citations: [DEMO_CITATIONS.cdragon] };
+    }
+    const fuzzyAug = smartSearch(
+      message,
+      data.augments,
+      (a) => ({ id: a.id, names: [a.name, a.viName] }),
+      1,
+    );
+    if (fuzzyAug.length > 0) {
+      const a = fuzzyAug[0];
+      const header = lang === 'vi'
+        ? `Kết quả gần đúng cho lõi **${a.viName}** (${a.name}, ${a.tier}) [1]:`
+        : `Closest Set 19 augment match: **${a.name}** (${a.tier}) [1]:`;
+      return {
+        text: `${header}\n- ${lang === 'vi' ? (a.viDesc || a.desc) : a.desc}`,
+        citations: [DEMO_CITATIONS.cdragon],
+      };
+    }
   }
 
   // Honest localized Sandbox Fallback

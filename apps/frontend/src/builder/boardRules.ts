@@ -7,6 +7,7 @@ import type {
   Set19ItemFull,
   Set19TraitFull,
 } from '../demo/set19FullLoader';
+import type { ClassifiedAugment } from './augmentClassifier';
 
 export type StageKey = 'stage2' | 'stage3' | 'stage4' | 'stage5';
 export type BuilderDensity = 'basic' | 'pro';
@@ -25,6 +26,7 @@ export interface BuilderSnapshot {
   units: HexUnit[];
   bench?: Array<{ unitId: string; star: 1 | 2 | 3 | 4; itemIds: string[] } | null>;
   heldComponents: string[];
+  completedItemBag?: string[];
   augments: string[];
 }
 
@@ -40,6 +42,9 @@ export interface BuilderIndex {
   artifacts: Set19ItemFull[];
   radiants: Set19ItemFull[];
   componentPairMap: Map<string, Set19ItemFull>;
+  standardToRadiantMap: Map<string, string>;
+  radiantToStandardMap: Map<string, string>;
+  uniqueItemBaseIds: Set<string>;
 }
 
 export interface ActiveTraitStatus {
@@ -132,6 +137,42 @@ export function buildBuilderIndex(data: Set19FullData): BuilderIndex {
     }
   }
 
+  const standardToRadiantMap = new Map<string, string>();
+  const radiantToStandardMap = new Map<string, string>();
+  const stdByApiLower = new Map<string, Set19ItemFull>();
+  const stdById = new Map<string, Set19ItemFull>();
+  for (const s of standardItems) {
+    stdByApiLower.set(s.apiName.toLowerCase(), s);
+    stdById.set(s.id, s);
+  }
+  for (const r of radiants) {
+    const baseId = r.id.replace(/^radiant_/, '');
+    const baseApi = r.apiName.replace(/_?radiant$/i, '').toLowerCase();
+    const match = stdById.get(baseId) ?? stdByApiLower.get(baseApi);
+    if (match) {
+      standardToRadiantMap.set(match.id, r.id);
+      radiantToStandardMap.set(r.id, match.id);
+    }
+  }
+
+  const uniqueItemBaseIds = new Set<string>([
+    'thief_s_gloves',
+    'sunfire_cape',
+    'morellonomicon',
+    'blue_buff',
+    'last_whisper',
+    'evenshroud',
+    'ionic_spark',
+    'edge_of_night',
+    'quicksilver',
+    'red_buff',
+  ]);
+  for (const it of data.items) {
+    if ((it.desc ?? '').toLowerCase().includes('unique')) {
+      uniqueItemBaseIds.add(it.id.replace(/^radiant_/, ''));
+    }
+  }
+
   return {
     data,
     unitsById,
@@ -144,6 +185,9 @@ export function buildBuilderIndex(data: Set19FullData): BuilderIndex {
     artifacts,
     radiants,
     componentPairMap,
+    standardToRadiantMap,
+    radiantToStandardMap,
+    uniqueItemBaseIds,
   };
 }
 
@@ -159,6 +203,17 @@ export function canEquipItem(
       reasonVi: `${unit.viName} đã đủ 3 trang bị.`,
       reasonEn: `${unit.displayName} already holds 3 items.`,
     };
+  }
+  const baseKey = item.id.replace(/^radiant_/, '');
+  if (index.uniqueItemBaseIds.has(baseKey)) {
+    const dupUnique = existingItemIds.some((iid) => iid.replace(/^radiant_/, '') === baseKey);
+    if (dupUnique) {
+      return {
+        ok: false,
+        reasonVi: `${item.viName} là trang bị Duy Nhất (Unique), không thể cầm trùng.`,
+        reasonEn: `${item.name} is Unique and cannot be stacked on the same unit.`,
+      };
+    }
   }
   if (item.tier === 'emblem' && item.grantsTraitId) {
     const traitObj = index.traitsById.get(item.grantsTraitId);
@@ -188,9 +243,15 @@ export function canEquipItem(
   return { ok: true };
 }
 
-export function computeActiveTraits(units: HexUnit[], index: BuilderIndex): ActiveTraitStatus[] {
+export function computeActiveTraits(
+  units: HexUnit[],
+  index: BuilderIndex,
+  augmentIds: string[] = [],
+  augClassMap?: Map<string, ClassifiedAugment>,
+): ActiveTraitStatus[] {
   const seenUnits = new Set<string>();
   const traitCounts = new Map<string, number>();
+  const emblemTraitsOnBoard = new Set<string>();
 
   for (const hex of units) {
     const unit = index.unitsById.get(hex.unitId);
@@ -216,7 +277,19 @@ export function computeActiveTraits(units: HexUnit[], index: BuilderIndex): Acti
       );
       if (hasNative) continue;
       grantedOnThisUnit.add(item.grantsTraitId);
+      emblemTraitsOnBoard.add(item.grantsTraitId);
       traitCounts.set(item.grantsTraitId, (traitCounts.get(item.grantsTraitId) ?? 0) + 1);
+    }
+  }
+
+  // Augment +1 Trait grants (skip if player already equipped that exact Emblem manually)
+  if (augClassMap && augmentIds.length > 0) {
+    const seenAugTraits = new Set<string>();
+    for (const aid of augmentIds) {
+      const tid = augClassMap.get(aid)?.grantsTraitId;
+      if (!tid || seenAugTraits.has(tid) || emblemTraitsOnBoard.has(tid)) continue;
+      seenAugTraits.add(tid);
+      traitCounts.set(tid, (traitCounts.get(tid) ?? 0) + 1);
     }
   }
 
@@ -366,6 +439,10 @@ export function scanBoardUtility(units: HexUnit[], index: BuilderIndex): BoardUt
     for (const iid of hex.itemIds) {
       const it = index.itemsById.get(iid);
       if (!it) continue;
+      const baseIid = iid.replace(/^radiant_/, '');
+      if ((UTILITY_FIX_ITEMS.sunder as readonly string[]).includes(baseIid)) sunder.add(it.name);
+      if ((UTILITY_FIX_ITEMS.shred as readonly string[]).includes(baseIid)) shred.add(it.name);
+      if ((UTILITY_FIX_ITEMS.wound as readonly string[]).includes(baseIid)) wound.add(it.name);
       const d = (it.desc || '').toLowerCase();
       if (d.includes('sunder') || d.includes('reduce armor')) sunder.add(it.name);
       if (d.includes('shred') || (d.includes('magic resist') && d.includes('reduce'))) shred.add(it.name);
@@ -410,6 +487,7 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
     c: string[];
     a: string[];
     b?: Array<[number, string, number, string[]]>;
+    g?: string[];
   } = {
     s: snap.stage,
     l: snap.level,
@@ -421,6 +499,9 @@ export function encodeBoardHash(snap: BuilderSnapshot): string {
     compact.b = snap.bench
       .map((slot, idx) => (slot ? ([idx, slot.unitId, slot.star ?? 1, slot.itemIds] as [number, string, number, string[]]) : null))
       .filter((x): x is [number, string, number, string[]] => x !== null);
+  }
+  if (snap.completedItemBag && snap.completedItemBag.length > 0) {
+    compact.g = snap.completedItemBag.slice(0, 16);
   }
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
@@ -444,6 +525,7 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       c?: string[];
       a?: string[];
       b?: Array<[number, string, number?, string[]?]>;
+      g?: string[];
     };
     const stage: StageKey =
       raw.s === 'stage2' || raw.s === 'stage3' || raw.s === 'stage4' || raw.s === 'stage5'
@@ -465,6 +547,9 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
       .filter((cid) => index.itemsById.get(cid)?.tier === 'component')
       .slice(0, 8);
     const augments = (Array.isArray(raw.a) ? raw.a : []).slice(0, 3);
+    const completedItemBag = (Array.isArray(raw.g) ? raw.g : [])
+      .filter((iid) => index.itemsById.has(iid))
+      .slice(0, 16);
     let bench: BuilderSnapshot['bench'] = undefined;
     if (Array.isArray(raw.b) && raw.b.length > 0) {
       bench = Array.from({ length: 9 }, () => null);
@@ -478,7 +563,15 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
         bench[slotIdx] = { unitId, star, itemIds: validItems };
       }
     }
-    return { stage, level, units, heldComponents, augments, ...(bench ? { bench } : {}) };
+    return {
+      stage,
+      level,
+      units,
+      heldComponents,
+      augments,
+      ...(completedItemBag.length > 0 ? { completedItemBag } : {}),
+      ...(bench ? { bench } : {}),
+    };
   } catch {
     return null;
   }

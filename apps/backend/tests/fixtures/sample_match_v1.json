@@ -1,0 +1,576 @@
+[
+  {
+    "metadata": {
+      "match_id": "SYNTHETIC_VN2_0001"
+    },
+    "info": {
+      "game_version": "19.2b",
+      "queue_id": 1100,
+      "synthetic": true,
+      "participants": [
+        {
+          "placement": 1,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_KDA",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Arcanist",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Annie19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_WarmogsArmor",
+                "DA_SunfireCape"
+              ]
+            },
+            {
+              "character_id": "DA_19_Ahri",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_AdaptiveHelm",
+                "DA_JeweledGauntlet"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 2,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_Pentakill",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Mordekaiser19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_WarmogsArmor"
+              ]
+            },
+            {
+              "character_id": "DA_Kayle19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GuinsoosRageblade",
+                "DA_LastWhisper"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 3,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_KDA",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Arcanist",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Annie19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_SunfireCape"
+              ]
+            },
+            {
+              "character_id": "DA_19_Ahri",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_AdaptiveHelm"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 4,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_TrueDamage",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Akali_TrueDamage19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_Bloodthirster",
+                "DA_EdgeOfNight"
+              ]
+            },
+            {
+              "character_id": "DA_Ekko19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_Evenshroud"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 5,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_Heartsteel",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Prodigy",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Aphelios19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GuinsoosRageblade"
+              ]
+            },
+            {
+              "character_id": "DA_Alune19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_BlueBuff"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 6,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_Pentakill",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Mordekaiser19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_DragonsClaw"
+              ]
+            },
+            {
+              "character_id": "DA_Kayle19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GiantSlayer"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 7,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_IonicSpark",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Hitmaker",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Jinx19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_InfinityEdge",
+                "DA_LastWhisper"
+              ]
+            },
+            {
+              "character_id": "DA_Elise19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_SunfireCape"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 8,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_Heartsteel",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Prodigy",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Aphelios19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_LastWhisper"
+              ]
+            },
+            {
+              "character_id": "DA_Yone19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_Bloodthirster"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "metadata": {
+      "match_id": "SYNTHETIC_VN2_0002"
+    },
+    "info": {
+      "game_version": "19.2b",
+      "queue_id": 1100,
+      "synthetic": true,
+      "participants": [
+        {
+          "placement": 1,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_KDA",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Arcanist",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_BaronNashor19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_Bloodthirster"
+              ]
+            },
+            {
+              "character_id": "DA_Malzahar19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_Morellonomicon",
+                "DA_AdaptiveHelm"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 2,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_Pentakill",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Mordekaiser19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_WarmogsArmor"
+              ]
+            },
+            {
+              "character_id": "DA_Kayle19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GuinsoosRageblade"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 3,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_TrueDamage",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Smeech19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_InfinityEdge"
+              ]
+            },
+            {
+              "character_id": "DA_Akali_TrueDamage19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_EdgeOfNight"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 4,
+          "level": 8,
+          "traits": [
+            {
+              "name": "DA_Band_IonicSpark",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Hitmaker",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Jinx19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GuinsoosRageblade"
+              ]
+            },
+            {
+              "character_id": "DA_Elise19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_WarmogsArmor"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 5,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_KDA",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Arcanist",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Annie19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_DragonsClaw"
+              ]
+            },
+            {
+              "character_id": "DA_19_Ahri",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_BlueBuff"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 6,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_Heartsteel",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Prodigy",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Aphelios19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_InfinityEdge"
+              ]
+            },
+            {
+              "character_id": "DA_Alune19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_AdaptiveHelm"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 7,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_Pentakill",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Slayer",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Mordekaiser19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_SunfireCape"
+              ]
+            },
+            {
+              "character_id": "DA_Kayle19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_LastWhisper"
+              ]
+            }
+          ]
+        },
+        {
+          "placement": 8,
+          "level": 7,
+          "traits": [
+            {
+              "name": "DA_Band_IonicSpark",
+              "num_units": 3,
+              "style": 2
+            },
+            {
+              "name": "DA_Class_Hitmaker",
+              "num_units": 3,
+              "style": 2
+            }
+          ],
+          "units": [
+            {
+              "character_id": "DA_Jinx19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_GiantSlayer"
+              ]
+            },
+            {
+              "character_id": "DA_Elise19",
+              "tier": 2,
+              "rarity": 3,
+              "itemNames": [
+                "DA_DragonsClaw"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

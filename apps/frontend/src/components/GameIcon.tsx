@@ -7,6 +7,7 @@ interface GameIconProps {
   tierRing?: string;
   rounded?: 'sm' | 'md' | 'full';
   className?: string;
+  eager?: boolean;
 }
 
 const SIZE_MAP = {
@@ -39,6 +40,7 @@ export function GameIcon({
   tierRing = 'border-border',
   rounded = 'md',
   className = '',
+  eager,
 }: GameIconProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'fallback'>(
     src ? 'loading' : 'fallback',
@@ -48,14 +50,17 @@ export function GameIcon({
     setStatus(src ? 'loading' : 'fallback');
   }, [src]);
 
-  const baseCls = `shrink-0 overflow-hidden border bg-canvas flex items-center justify-center select-none ${SIZE_MAP[size]} ${ROUND_MAP[rounded]} ${tierRing} ${className}`;
+  const isLocal = Boolean(src && src.startsWith('/icons/'));
+  const shouldEager = eager !== undefined ? eager : isLocal;
+
+  const baseCls = `shrink-0 overflow-hidden border bg-elevated flex items-center justify-center select-none ${SIZE_MAP[size]} ${ROUND_MAP[rounded]} ${tierRing} ${className}`;
 
   if (!src || status === 'fallback') {
     return (
       <span
         data-game-icon-status="fallback"
         aria-label={alt}
-        className={`${baseCls} font-mono font-semibold text-ink-secondary`}
+        className={`${baseCls} font-mono font-bold text-ink tracking-tight`}
       >
         {getMonogram(alt)}
       </span>
@@ -67,7 +72,7 @@ export function GameIcon({
       <img
         src={src}
         alt={alt}
-        loading="lazy"
+        loading={shouldEager ? undefined : 'lazy'}
         decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => setStatus('loaded')}

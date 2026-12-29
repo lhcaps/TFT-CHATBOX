@@ -1,8 +1,14 @@
 import React, { memo, useState } from 'react';
-import { ArrowRightLeft, BookOpen, X } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, Dices, Sparkles, X } from 'lucide-react';
 import type { UiLang } from '../api/types';
+import { computeUnitEffectiveStats, type ClassifiedAugment } from '../builder/augmentClassifier';
 import { sellUnitGold } from '../builder/benchEngine';
 import type { BuilderIndex, HexUnit, PositioningWarning } from '../builder/boardRules';
+import {
+  CONSUMABLES_META,
+  getReforgeCandidates,
+  type ConsumableKind,
+} from '../builder/consumablesEngine';
 import {
   POSITIONING_PRESETS,
   type PositioningPresetId,
@@ -13,9 +19,12 @@ interface HexBoardProps {
   units: HexUnit[];
   ghostSlots: PlaybookUnitSlot[];
   warnings: PositioningWarning[];
+  augments: string[];
+  augClassMap: Map<string, ClassifiedAugment>;
   index: BuilderIndex;
   lang: UiLang;
   armedItemId: string | null;
+  armedConsumable: ConsumableKind | null;
   onCancelArm: () => void;
   onDropUnit: (unitId: string, row: number, col: number) => void;
   onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
@@ -24,6 +33,9 @@ interface HexBoardProps {
   onSetStar: (row: number, col: number, star: 1 | 2 | 3 | 4) => void;
   onEquipItem: (row: number, col: number, itemId: string) => void;
   onUnequipItem: (row: number, col: number, itemIdx: number) => void;
+  onToggleRadiant: (row: number, col: number, itemIdx: number) => void;
+  onReforgeUnitItem: (row: number, col: number, itemIdx: number, replacementId: string | null) => void;
+  onApplyConsumableToHex: (consumable: ConsumableKind, row: number, col: number) => void;
   onTransferItems: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onApplyPreset: (preset: PositioningPresetId) => void;
   onInspectInCodex: (query: string) => void;
@@ -119,10 +131,7 @@ const HexCell = memo(function HexCell({
           <img
             src={unit.icon}
             alt={unit.displayName}
-            loading="lazy"
             decoding="async"
-            referrerPolicy="no-referrer"
-            data-game-icon-status="loaded"
             className={`w-full h-full object-cover pointer-events-none ${isSelected ? 'brightness-110' : ''}`}
           />
         )}
@@ -130,10 +139,7 @@ const HexCell = memo(function HexCell({
           <img
             src={ghostUnit.icon}
             alt={ghostUnit.displayName}
-            loading="lazy"
             decoding="async"
-            referrerPolicy="no-referrer"
-            data-game-icon-status="loaded"
             className="w-full h-full object-cover opacity-30 pointer-events-none"
           />
         )}
@@ -178,10 +184,7 @@ const HexCell = memo(function HexCell({
                 key={`${iid}-${idx}`}
                 src={it.icon}
                 alt={it.name}
-                loading="lazy"
                 decoding="async"
-                referrerPolicy="no-referrer"
-                data-game-icon-status="loaded"
                 className="w-3.5 h-3.5 rounded-[2px] border border-canvas bg-canvas object-cover"
               />
             ) : null;
@@ -196,9 +199,12 @@ export function HexBoard({
   units,
   ghostSlots,
   warnings,
+  augments,
+  augClassMap,
   index,
   lang,
   armedItemId,
+  armedConsumable,
   onCancelArm,
   onDropUnit,
   onMoveHex,
@@ -207,6 +213,9 @@ export function HexBoard({
   onSetStar,
   onEquipItem,
   onUnequipItem,
+  onToggleRadiant,
+  onReforgeUnitItem,
+  onApplyConsumableToHex,
   onTransferItems,
   onApplyPreset,
   onInspectInCodex,
@@ -215,6 +224,7 @@ export function HexBoard({
 }: HexBoardProps) {
   const [selectedCoord, setSelectedCoord] = useState<{ row: number; col: number } | null>(null);
   const [transferMode, setTransferMode] = useState(false);
+  const [reforgeIdx, setReforgeIdx] = useState<number | null>(null);
 
   const unitMap = new Map<string, HexUnit>();
   for (const u of units) unitMap.set(`${u.row},${u.col}`, u);
@@ -232,6 +242,11 @@ export function HexBoard({
 
   const handleDropOnHex = (e: React.DragEvent, row: number, col: number) => {
     e.preventDefault();
+    const consumable = e.dataTransfer.getData('application/x-tft-consumable') as ConsumableKind | '';
+    if (consumable && consumable !== 'anvil') {
+      onApplyConsumableToHex(consumable, row, col);
+      return;
+    }
     const benchRaw = e.dataTransfer.getData('application/x-bench-move');
     if (benchRaw !== '' && onMoveBenchToHex) {
       onMoveBenchToHex(Number(benchRaw), row, col);
@@ -261,6 +276,16 @@ export function HexBoard({
       const cur = placed.star ?? 1;
       const next = (cur >= 3 ? 1 : cur + 1) as 1 | 2 | 3 | 4;
       onSetStar(row, col, next);
+      return;
+    }
+    if (armedConsumable && armedConsumable !== 'anvil' && placed) {
+      if (armedConsumable === 'reforger') {
+        setSelectedCoord({ row, col });
+        setReforgeIdx(placed.itemIds.length > 0 ? 0 : null);
+        onCancelArm();
+        return;
+      }
+      onApplyConsumableToHex(armedConsumable, row, col);
       return;
     }
     if (armedItemId && placed) {
@@ -295,12 +320,16 @@ export function HexBoard({
 
   return (
     <div className="flex flex-col items-center gap-2 contain-box w-full">
-      {armedItemId && (
+      {(armedItemId || armedConsumable) && (
         <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-amber-border bg-amber-soft text-[11px] text-amber-accent">
           <span>
-            {lang === 'vi'
-              ? `Chọn tướng để gắn ${index.itemsById.get(armedItemId)?.viName ?? armedItemId}`
-              : `Click a unit to equip ${index.itemsById.get(armedItemId)?.name ?? armedItemId}`}
+            {armedConsumable
+              ? (lang === 'vi'
+                  ? `Chọn tướng để dùng ${CONSUMABLES_META.find((c) => c.id === armedConsumable)?.nameVi ?? armedConsumable}`
+                  : `Click a unit to use ${CONSUMABLES_META.find((c) => c.id === armedConsumable)?.nameEn ?? armedConsumable}`)
+              : (lang === 'vi'
+                  ? `Chọn tướng để gắn ${index.itemsById.get(armedItemId!)?.viName ?? armedItemId}`
+                  : `Click a unit to equip ${index.itemsById.get(armedItemId!)?.name ?? armedItemId}`)}
           </span>
           <button type="button" onClick={onCancelArm} className="hover:text-ink cursor-pointer">
             <X className="w-3 h-3" strokeWidth={2} />
@@ -326,7 +355,7 @@ export function HexBoard({
                     warning={warnMap.get(k) ?? null}
                     index={index}
                     lang={lang}
-                    isArmedTarget={Boolean(armedItemId && placed)}
+                    isArmedTarget={Boolean((armedItemId || (armedConsumable && armedConsumable !== 'anvil')) && placed)}
                     isSelected={Boolean(selectedCoord && selectedCoord.row === row && selectedCoord.col === col)}
                     onDragStartHex={handleDragStartHex}
                     onDragOverHex={handleDragOverHex}
@@ -445,7 +474,34 @@ export function HexBoard({
             )}
           </div>
 
-          {/* Equipped items */}
+          {/* Effective stats breakdown: Gốc + Đồ + Lõi */}
+          {(() => {
+            const eff = computeUnitEffectiveStats(
+              selectedUnit,
+              selectedPlaced.star ?? 1,
+              selectedPlaced.itemIds,
+              augments,
+              index,
+              augClassMap,
+            );
+            const hasBonus =
+              eff.fromItems.hp > 0 || eff.fromItems.adPct > 0 || eff.fromItems.ap > 0 ||
+              eff.fromAugments.hp > 0 || eff.fromAugments.adPct > 0 || eff.fromAugments.ap > 0;
+            return (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 rounded bg-canvas border border-border/70 font-mono text-[9.5px] tabular-nums text-ink-secondary">
+                <span className="text-ink-muted">{lang === 'vi' ? 'Gốc+Đồ+Lõi:' : 'Eff:'}</span>
+                <span>HP {eff.total.hp ?? 'Special'}</span>
+                <span>AD {eff.total.ad}</span>
+                <span>AP {eff.total.ap}</span>
+                <span>AS {eff.total.as}</span>
+                <span>ARM {eff.total.armor}</span>
+                <span>MR {eff.total.mr}</span>
+                {hasBonus && <span className="text-ok">{lang === 'vi' ? '(đã cộng bonus)' : '(+bonus)'}</span>}
+              </div>
+            );
+          })()}
+
+          {/* Equipped items with 1-click Radiant toggle & Reforge */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
               {lang === 'vi' ? 'Đang cầm' : 'Equipped'}
@@ -455,21 +511,92 @@ export function HexBoard({
             ) : (
               selectedPlaced.itemIds.map((iid, idx) => {
                 const it = index.itemsById.get(iid);
-                return it ? (
-                  <button
-                    key={`${iid}-${idx}`}
-                    type="button"
-                    onClick={() => onUnequipItem(selectedCoord.row, selectedCoord.col, idx)}
-                    title={lang === 'vi' ? 'Bấm để tháo' : 'Click to remove'}
-                    className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-border-strong bg-canvas hover:border-danger text-[11px] cursor-pointer"
-                  >
-                    <img src={it.icon} alt={it.name} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
-                    <span className="text-ink truncate max-w-[100px]">{lang === 'vi' ? it.viName : it.name}</span>
-                  </button>
-                ) : null;
+                if (!it) return null;
+                const canRad =
+                  index.standardToRadiantMap.has(iid) || index.radiantToStandardMap.has(iid);
+                const isRad = it.tier === 'radiant';
+                return (
+                  <div key={`${iid}-${idx}`} className="inline-flex items-center gap-0.5 rounded border border-border-strong bg-canvas p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onUnequipItem(selectedCoord.row, selectedCoord.col, idx)}
+                      title={lang === 'vi' ? 'Bấm để tháo' : 'Click to remove'}
+                      className="inline-flex items-center gap-1 pr-1 pl-0.5 text-[10.5px] cursor-pointer"
+                    >
+                      <img src={it.icon} alt={it.name} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
+                      <span className="text-ink truncate max-w-[88px]">{lang === 'vi' ? it.viName : it.name}</span>
+                    </button>
+                    {canRad && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleRadiant(selectedCoord.row, selectedCoord.col, idx)}
+                        title={lang === 'vi' ? (isRad ? 'Hạ về Thường' : 'Nâng Ánh Sáng') : (isRad ? 'Downgrade' : 'Radiant Upgrade')}
+                        className={`p-0.5 rounded cursor-pointer ${
+                          isRad ? 'bg-amber-soft text-amber-accent' : 'text-ink-muted hover:text-amber-accent'
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3" strokeWidth={1.75} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setReforgeIdx(reforgeIdx === idx ? null : idx)}
+                      title={lang === 'vi' ? 'Búa Rèn (đổi đồ cùng bậc)' : 'Reforge item'}
+                      className="p-0.5 rounded text-ink-muted hover:text-ink cursor-pointer"
+                    >
+                      <Dices className="w-3 h-3" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                );
               })
             )}
           </div>
+
+          {/* Inline Reforge Picker */}
+          {reforgeIdx !== null && selectedPlaced.itemIds[reforgeIdx] && (() => {
+            const curItemId = selectedPlaced.itemIds[reforgeIdx];
+            const cands = getReforgeCandidates(curItemId, index).slice(0, 12);
+            return (
+              <div className="rounded border border-amber-border/55 bg-canvas p-1.5 space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-mono">
+                  <span className="text-amber-accent">
+                    {lang === 'vi' ? 'Búa Rèn: chọn món mới hoặc ngẫu nhiên' : 'Reforge: pick replacement or random'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, null);
+                        setReforgeIdx(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
+                    >
+                      {lang === 'vi' ? 'Ngẫu nhiên' : 'Random'}
+                    </button>
+                    <button type="button" onClick={() => setReforgeIdx(null)} className="text-ink-muted cursor-pointer">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                  {cands.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={lang === 'vi' ? c.viName : c.name}
+                      onClick={() => {
+                        onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, c.id);
+                        setReforgeIdx(null);
+                      }}
+                      className="p-0.5 rounded border border-border bg-surface hover:border-amber-accent cursor-pointer"
+                    >
+                      <img src={c.icon} alt={c.name} decoding="async" className="w-5 h-5 rounded-sm object-cover" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 3 Recommended Items */}
           <div className="flex flex-wrap items-center gap-1.5">

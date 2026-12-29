@@ -19,6 +19,7 @@ import type { SlamReport } from './itemSlamEngine';
 import { planCounterPositioning, type CounterPlan } from './positioningEngine';
 import type { RollOddsResult } from './rollOddsEngine';
 import type { MatchedPlaybook } from './set19Playbooks';
+import { getContextualRuleForSpot } from './tftEncyclopedia';
 
 export interface LiveCoachContext {
   stage: StageKey;
@@ -69,11 +70,13 @@ export function buildLiveBriefing(ctx: LiveCoachContext, lang: UiLang): LiveBrie
     const sellNote = ctx.sellSuggestion
       ? ` ${lang === 'vi' ? ctx.sellSuggestion.reasonVi : ctx.sellSuggestion.reasonEn}`
       : '';
+    const stageNum = ctx.stage === 'stage2' ? 2 : ctx.stage === 'stage3' ? 3 : ctx.stage === 'stage4' ? 4 : 5;
+    const ruleTip = getContextualRuleForSpot(ctx.match.hp, ctx.match.gold, stageNum, ctx.augmentBalance, lang);
     lines.push({
       label: lang === 'vi' ? 'Kinh tế & Roll' : 'Econ & Roll',
       text: lang === 'vi'
-        ? `${ctx.match.gold}g (+${ctx.econ.interest}g lợi tức, chuỗi +${ctx.econ.streakGold}g, ~${ctx.econ.livesLeft} mạng). ${ctx.econ.reasonVi}${sellNote}${rollNote ? ` ${rollNote}` : ''}`
-        : `${ctx.match.gold}g (+${ctx.econ.interest}g int, +${ctx.econ.streakGold}g streak, ~${ctx.econ.livesLeft} lives). ${ctx.econ.reasonEn}${sellNote}${rollNote ? ` ${rollNote}` : ''}`,
+        ? `${ctx.match.gold}g (+${ctx.econ.interest}g lợi tức, chuỗi +${ctx.econ.streakGold}g, ~${ctx.econ.livesLeft} mạng). ${ctx.econ.reasonVi}${ruleTip ? ` ${ruleTip}` : ''}${sellNote}${rollNote ? ` ${rollNote}` : ''}`
+        : `${ctx.match.gold}g (+${ctx.econ.interest}g int, +${ctx.econ.streakGold}g streak, ~${ctx.econ.livesLeft} lives). ${ctx.econ.reasonEn}${ruleTip ? ` ${ruleTip}` : ''}${sellNote}${rollNote ? ` ${rollNote}` : ''}`,
     });
   }
 

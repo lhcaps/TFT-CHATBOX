@@ -144,9 +144,9 @@ body {
 @media (min-width: 1180px) {
   .builder-arena {
     grid-template-columns:
-      minmax(215px, clamp(225px, 16vw, 315px))
+      minmax(215px, clamp(220px, 16vw, 295px))
       minmax(0, 1fr)
-      minmax(250px, clamp(260px, 19vw, 355px));
+      minmax(225px, clamp(235px, 16.5vw, 310px));
   }
 }
 

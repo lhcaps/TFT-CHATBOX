@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Set19FullData } from '../demo/set19FullLoader';
-import { analyzeAugmentBalance, buildAugmentClassMap } from './augmentClassifier';
+import {
+  analyzeAugmentBalance,
+  buildAugmentClassMap,
+  computeUnitEffectiveStats,
+} from './augmentClassifier';
 import {
   aggregateCopyCounts,
   createEmptyBench,
@@ -16,11 +20,21 @@ import {
 } from './benchEngine';
 import {
   buildBuilderIndex,
+  canEquipItem,
   computeActiveTraits,
   decodeBoardHash,
   encodeBoardHash,
+  scanBoardUtility,
   type HexUnit,
 } from './boardRules';
+import {
+  applyDuplicator,
+  applyMagneticRemover,
+  applyReforgerItem,
+  getAnvilPool,
+} from './consumablesEngine';
+import { smartSearch } from './smartSearch';
+import { TFT_ENCYCLOPEDIA, getContextualRuleForSpot, searchEncyclopedia } from './tftEncyclopedia';
 import {
   applyRoundOutcome,
   calcInterest,
@@ -285,6 +299,105 @@ test('boardRules hash codec preserves star + bench and traits deduplicate duplic
   assert.equal(decoded.units[1].star, 1);
   assert.equal(decoded.bench?.[2]?.unitId, 'malzahar');
   assert.equal(decoded.bench?.[2]?.star, 2);
+});
+
+test('smartSearch handles diacritics, unordered tokens, typos, and VI/EN aliases', () => {
+  const augRes = smartSearch('hedg fund', fullData.augments, (a) => ({ id: a.id, names: [a.name, a.viName] }), 3);
+  assert.equal(augRes[0]?.id, 'hedge_fund');
+
+  const malz = smartSearch('malzaha', fullData.champions, (c) => ({ id: c.id, names: [c.displayName, c.viName] }), 3);
+  assert.equal(malz[0]?.id, 'malzahar');
+
+  const baron = smartSearch('báron', fullData.champions, (c) => ({ id: c.id, names: [c.displayName, c.viName] }), 3);
+  assert.equal(baron[0]?.id, 'baron_nashor');
+
+  const guin = smartSearch('guinsso', fullData.items, (i) => ({ id: i.id, names: [i.name, i.viName] }), 3);
+  assert.equal(guin[0]?.id, 'guinsoo_s_rageblade');
+
+  const aliasCuongDao = smartSearch('cuong dao', fullData.items, (i) => ({ id: i.id, names: [i.name, i.viName] }), 5);
+  assert.ok(aliasCuongDao.some((i) => i.id === 'guinsoo_s_rageblade'));
+
+  const aliasMu = smartSearch('mu thich', fullData.items, (i) => ({ id: i.id, names: [i.name, i.viName] }), 5);
+  assert.ok(aliasMu.some((i) => i.id === 'adaptive_helm'));
+
+  const aliasNeeko = smartSearch(
+    'neeko',
+    [
+      { id: 'duplicator', names: ['Champion Duplicator', 'Máy Nhân Bản'] },
+      { id: 'reforger', names: ['Reforger', 'Búa Rèn'] },
+    ],
+    (x) => x,
+    3,
+  );
+  assert.equal(aliasNeeko[0]?.id, 'duplicator');
+});
+
+test('boardRules Radiant pairs (36), Unique item guard, Radiant utility, augment +1 trait, and bag hash', () => {
+  assert.equal(index.standardToRadiantMap.size, 36);
+  assert.equal(index.radiantToStandardMap.size, 36);
+
+  const annie = index.unitsById.get('annie')!;
+  const sf = index.itemsById.get('sunfire_cape')!;
+  const rSf = index.itemsById.get('radiant_sunfire_cape')!;
+  assert.equal(canEquipItem(annie, sf, ['sunfire_cape'], index).ok, false);
+  assert.equal(canEquipItem(annie, rSf, ['sunfire_cape'], index).ok, false);
+
+  const radUtil = scanBoardUtility([{ unitId: 'annie', row: 0, col: 2, star: 2, itemIds: ['radiant_sunfire_cape'] }], index);
+  assert.equal(radUtil.wound.active, true);
+
+  // Augment +1 trait grant
+  const arcAug = Array.from(augClassMap.values()).find((a) => a.grantsTraitId === 'arcanist');
+  if (arcAug) {
+    const withAug = computeActiveTraits([{ unitId: 'elise', row: 0, col: 1, star: 1, itemIds: [] }], index, [arcAug.id], augClassMap);
+    assert.ok(withAug.some((t) => t.trait.id === 'arcanist' && t.count >= 1));
+  }
+
+  // Effective stats calculation stays safe on hp: null units
+  const sona = index.unitsById.get('sona')!;
+  const effSona = computeUnitEffectiveStats(sona, 1, ['adaptive_helm'], [], index, augClassMap);
+  assert.equal(effSona.total.hp, null);
+
+  const hash = encodeBoardHash({
+    stage: 'stage3',
+    level: 6,
+    units: [{ unitId: 'annie', row: 0, col: 2, star: 2, itemIds: ['radiant_sunfire_cape'] }],
+    heldComponents: ['recurve_bow'],
+    completedItemBag: ['adaptive_helm'],
+    augments: ['hedge_fund'],
+  });
+  const dec = decodeBoardHash(hash, index);
+  assert.deepEqual(dec?.completedItemBag, ['adaptive_helm']);
+});
+
+test('consumablesEngine Remover, Reforger, Duplicator/Lesser guard, and Anvil pool', () => {
+  const units: HexUnit[] = [{ unitId: 'annie', row: 0, col: 2, star: 2, itemIds: ['sunfire_cape', 'warmog_s_armor'] }];
+  const bench = createEmptyBench();
+  const rem = applyMagneticRemover(units, bench, { kind: 'board', row: 0, col: 2 }, [], [], index);
+  assert.equal(rem.removedCount, 2);
+  assert.equal(rem.units[0].itemIds.length, 0);
+  assert.deepEqual(rem.completedBag, ['sunfire_cape', 'warmog_s_armor']);
+
+  const reforged = applyReforgerItem('sunfire_cape', null, index, () => 0.1);
+  assert.ok(reforged && reforged.tier === 'combined' && reforged.id !== 'sunfire_cape');
+
+  const dupOk = applyDuplicator(units, bench, 'annie', true, index, 'vi');
+  assert.equal(dupOk.ok, true);
+
+  const dupFail = applyDuplicator(units, bench, 'baron_nashor', true, index, 'vi');
+  assert.equal(dupFail.ok, false);
+
+  assert.ok(getAnvilPool('component', index).length === 10);
+  assert.ok(getAnvilPool('artifact', index).length === 31);
+});
+
+test('tftEncyclopedia has 8 chapters, 30g rule search, and <30 HP survival trigger', () => {
+  assert.equal(TFT_ENCYCLOPEDIA.length, 8);
+  const res = searchEncyclopedia('luật 30 vàng', 'vi');
+  assert.equal(res[0]?.id, 'leveling_intervals');
+
+  const bal = analyzeAugmentBalance([], augClassMap, true, 'vi');
+  const rule = getContextualRuleForSpot(22, 40, 5, bal, 'vi');
+  assert.ok(rule && rule.includes('<30 HP'));
 });
 
 console.log(`\nALL ${passed} BUILDER ENGINE TESTS PASSED.`);

@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { Lock, Search, X } from 'lucide-react';
 import type { UiLang } from '../api/types';
 import type { Set19FullData } from '../demo/set19FullLoader';
-import { normalizeQuery } from '../demo/demoEngine';
+import { smartSearch } from '../builder/smartSearch';
+import { TFT_ENCYCLOPEDIA } from '../builder/tftEncyclopedia';
 import { GameIcon } from './GameIcon';
 
-type BrowseCategory = 'units' | 'traits' | 'items' | 'augments' | 'unlocks' | 'patch';
+type BrowseCategory = 'units' | 'traits' | 'items' | 'augments' | 'unlocks' | 'guide' | 'patch';
 
 interface EntityBrowseStripProps {
   data: Set19FullData | null;
@@ -19,6 +20,7 @@ const PILL_LABELS: Record<BrowseCategory, { en: string; vi: string; countKey?: s
   items: { en: 'Items 158', vi: 'Đồ 158' },
   augments: { en: 'Augments 391', vi: 'Lõi 391' },
   unlocks: { en: 'Unlocks 32', vi: 'Mở khóa 32' },
+  guide: { en: 'Guide', vi: 'Cẩm Nang' },
   patch: { en: 'Patch 19.2b', vi: 'Patch 19.2b' },
 };
 
@@ -43,101 +45,100 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
   };
 
   const results = useMemo(() => {
-    if (!data || !openCat || openCat === 'patch') return [];
-    const q = normalizeQuery(search);
+    if (!openCat || openCat === 'patch') return [];
+    if (openCat === 'guide') {
+      const list = smartSearch(
+        search,
+        TFT_ENCYCLOPEDIA,
+        (ch) => ({ id: ch.id, names: [ch.titleEn, ch.titleVi], keywords: ch.keywords }),
+        8,
+      );
+      return list.map((ch) => ({
+        id: ch.id,
+        title: lang === 'vi' ? ch.titleVi : ch.titleEn,
+        sub: lang === 'vi' ? ch.summaryVi : ch.summaryEn,
+        icon: '/icons/traits/arcanist.webp',
+        locked: false,
+        query: lang === 'vi' ? `Cẩm nang: ${ch.titleVi}` : `Guide: ${ch.titleEn}`,
+      }));
+    }
+    if (!data) return [];
     if (openCat === 'units') {
-      return data.champions
-        .filter((c) => {
-          if (subFilter !== 'all' && String(c.cost) !== subFilter) return false;
-          if (!q) return true;
-          return (
-            normalizeQuery(c.displayName).includes(q) ||
-            normalizeQuery(c.viName).includes(q) ||
-            c.traits.some((t) => normalizeQuery(t).includes(q))
-          );
-        })
-        .slice(0, 36)
-        .map((c) => ({
-          id: c.id,
-          title: lang === 'vi' ? c.viName : c.displayName,
-          sub: `${c.cost}g · ${c.role}`,
-          icon: c.icon,
-          locked: Boolean(c.unlock),
-          query: lang === 'vi' ? `${c.viName} build đồ gì?` : `${c.displayName} stats and build`,
-        }));
+      const pool = data.champions.filter((c) => subFilter === 'all' || String(c.cost) === subFilter);
+      const list = smartSearch(
+        search,
+        pool,
+        (c) => ({ id: c.id, names: [c.displayName, c.viName, c.name], keywords: [...c.traits, ...c.viTraits] }),
+        36,
+      );
+      return list.map((c) => ({
+        id: c.id,
+        title: lang === 'vi' ? c.viName : c.displayName,
+        sub: `${c.cost}g · ${c.role}`,
+        icon: c.icon,
+        locked: Boolean(c.unlock),
+        query: lang === 'vi' ? `${c.viName} build đồ gì?` : `${c.displayName} stats and build`,
+      }));
     }
     if (openCat === 'unlocks') {
-      return data.champions
+      const pool = data.champions
         .filter((c) => Boolean(c.unlock))
-        .filter((c) => {
-          if (subFilter !== 'all' && String(c.cost) !== subFilter) return false;
-          if (!q) return true;
-          return (
-            normalizeQuery(c.displayName).includes(q) ||
-            normalizeQuery(c.viName).includes(q) ||
-            normalizeQuery(c.unlock?.quest ?? '').includes(q)
-          );
-        })
-        .map((c) => ({
-          id: c.id,
-          title: lang === 'vi' ? c.viName : c.displayName,
-          sub: `${c.cost}g${c.unlock?.reqLevel ? ` · Lvl ${c.unlock.reqLevel}+` : ''}`,
-          icon: c.icon,
-          locked: true,
-          query: lang === 'vi' ? `Cách mở khóa ${c.viName}` : `How to unlock ${c.displayName}`,
-        }));
+        .filter((c) => subFilter === 'all' || String(c.cost) === subFilter);
+      const list = smartSearch(
+        search,
+        pool,
+        (c) => ({ id: c.id, names: [c.displayName, c.viName], keywords: [c.unlock?.quest ?? ''] }),
+        32,
+      );
+      return list.map((c) => ({
+        id: c.id,
+        title: lang === 'vi' ? c.viName : c.displayName,
+        sub: `${c.cost}g${c.unlock?.reqLevel ? ` · Lvl ${c.unlock.reqLevel}+` : ''}`,
+        icon: c.icon,
+        locked: true,
+        query: lang === 'vi' ? `Cách mở khóa ${c.viName}` : `How to unlock ${c.displayName}`,
+      }));
     }
     if (openCat === 'traits') {
-      return data.traits
-        .filter((t) => {
-          if (subFilter !== 'all' && t.category !== subFilter) return false;
-          if (!q) return true;
-          return normalizeQuery(t.name).includes(q) || normalizeQuery(t.viName).includes(q);
-        })
-        .map((t) => ({
-          id: t.id,
-          title: lang === 'vi' ? t.viName : t.name,
-          sub: `${t.category.replace('_', ' ')} · ${t.breakpoints.join('/') || '-'}`,
-          icon: t.icon,
-          locked: false,
-          query: lang === 'vi' ? t.viName : t.name,
-        }));
+      const pool = data.traits.filter((t) => subFilter === 'all' || t.category === subFilter);
+      const list = smartSearch(search, pool, (t) => ({ id: t.id, names: [t.name, t.viName] }), 50);
+      return list.map((t) => ({
+        id: t.id,
+        title: lang === 'vi' ? t.viName : t.name,
+        sub: `${t.category.replace('_', ' ')} · ${t.breakpoints.join('/') || '-'}`,
+        icon: t.icon,
+        locked: false,
+        query: lang === 'vi' ? t.viName : t.name,
+      }));
     }
     if (openCat === 'items') {
-      return data.items
-        .filter((it) => {
-          if (subFilter !== 'all' && it.tier !== subFilter) return false;
-          if (!q) return true;
-          return normalizeQuery(it.name).includes(q) || normalizeQuery(it.viName).includes(q);
-        })
-        .slice(0, 48)
-        .map((it) => ({
-          id: it.id,
-          title: lang === 'vi' ? it.viName : it.name,
-          sub: `${it.tier} · ${it.category}`,
-          icon: it.icon,
-          locked: false,
-          query: lang === 'vi' ? it.viName : it.name,
-        }));
+      const pool = data.items.filter((it) => subFilter === 'all' || it.tier === subFilter);
+      const list = smartSearch(search, pool, (it) => ({ id: it.id, names: [it.name, it.viName], keywords: [it.tier, it.category] }), 48);
+      return list.map((it) => ({
+        id: it.id,
+        title: lang === 'vi' ? it.viName : it.name,
+        sub: `${it.tier} · ${it.category}`,
+        icon: it.icon,
+        locked: false,
+        query: lang === 'vi' ? it.viName : it.name,
+      }));
     }
     if (openCat === 'augments') {
-      return data.augments
-        .filter((a) => {
-          if (subFilter === 'hero' && !a.isHero) return false;
-          if (subFilter === 'tour' && !a.isPrismaticTour) return false;
-          if (['Silver', 'Gold', 'Prismatic'].includes(subFilter) && a.tier !== subFilter) return false;
-          if (!q) return true;
-          return normalizeQuery(a.name).includes(q) || normalizeQuery(a.viName).includes(q);
-        })
-        .slice(0, 36)
-        .map((a) => ({
-          id: a.id,
-          title: lang === 'vi' ? a.viName : a.name,
-          sub: `${a.tier}${a.isPrismaticTour ? ' · Tour' : a.isHero ? ' · Hero' : ''}`,
-          icon: a.icon,
-          locked: false,
-          query: lang === 'vi' ? `lõi ${a.viName}` : `${a.name} augment`,
-        }));
+      const pool = data.augments.filter((a) => {
+        if (subFilter === 'hero' && !a.isHero) return false;
+        if (subFilter === 'tour' && !a.isPrismaticTour) return false;
+        if (['Silver', 'Gold', 'Prismatic'].includes(subFilter) && a.tier !== subFilter) return false;
+        return true;
+      });
+      const list = smartSearch(search, pool, (a) => ({ id: a.id, names: [a.name, a.viName], keywords: [a.tier] }), 36);
+      return list.map((a) => ({
+        id: a.id,
+        title: lang === 'vi' ? a.viName : a.name,
+        sub: `${a.tier}${a.isPrismaticTour ? ' · Tour' : a.isHero ? ' · Hero' : ''}`,
+        icon: a.icon,
+        locked: false,
+        query: lang === 'vi' ? `lõi ${a.viName}` : `${a.name} augment`,
+      }));
     }
     return [];
   }, [data, openCat, search, subFilter, lang]);
@@ -176,7 +177,7 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
     <div className="shrink-0 border-b border-border bg-sidebar/40 px-3 sm:px-6 py-1.5">
       <div className="chat-lane">
         <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {(['units', 'traits', 'items', 'augments', 'unlocks', 'patch'] as BrowseCategory[]).map((cat) => {
+          {(['units', 'traits', 'items', 'augments', 'unlocks', 'guide', 'patch'] as BrowseCategory[]).map((cat) => {
             const active = openCat === cat;
             return (
               <button
