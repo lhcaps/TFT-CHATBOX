@@ -1,19 +1,7 @@
-const TIER_STYLES: Record<string, { label: string; badge: string; border: string }> = {
-  Silver: {
-    label: 'Silver',
-    badge: 'bg-gray-700/60 text-gray-300 border border-gray-600/40',
-    border: 'border-gray-500/30',
-  },
-  Gold: {
-    label: 'Gold',
-    badge: 'bg-yellow-900/40 text-yellow-400 border border-yellow-600/40',
-    border: 'border-yellow-500/30',
-  },
-  Prismatic: {
-    label: 'Prismatic',
-    badge: 'bg-purple-900/40 text-purple-400 border border-purple-600/40',
-    border: 'border-purple-500/30',
-  },
+const TIER_STYLES: Record<string, string> = {
+  Silver: 'border-border-strong bg-elevated text-ink-secondary',
+  Gold: 'border-amber-border bg-amber-soft text-amber-accent',
+  Prismatic: 'border-[oklch(0.62_0.08_310/0.45)] bg-[oklch(0.62_0.08_310/0.14)] text-[oklch(0.8_0.07_310)]',
 };
 
 interface AugmentCardProps {
@@ -24,29 +12,25 @@ interface AugmentCardProps {
 }
 
 export function AugmentCard({ name, tier, effect, relatedChampions }: AugmentCardProps) {
-  const style = TIER_STYLES[tier] || TIER_STYLES.Silver;
+  const badgeClass = TIER_STYLES[tier] ?? TIER_STYLES.Silver;
 
   return (
-    <div className={`rounded-lg border ${style.border} bg-gray-800/50 px-3 py-2 max-w-[380px] hover:-translate-y-0.5 transition-all`}>
-      <div className="flex items-center gap-2 mb-2">
-        <span className="font-bold text-sm text-gray-100">{name}</span>
-        <span className={`text-xs px-2 py-0.5 rounded font-bold ${style.badge}`}>
-          {style.label}
+    <div className="my-2 max-w-[400px] rounded-lg border border-border bg-surface px-3.5 py-2.5">
+      <div className="flex items-center gap-2 mb-1.5">
+        <span className="font-semibold text-sm text-ink">{name}</span>
+        <span className={`font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${badgeClass}`}>
+          {tier}
         </span>
       </div>
 
-      {effect && (
-        <div className="text-xs text-gray-300 leading-relaxed mb-2">
-          {effect}
-        </div>
-      )}
+      {effect && <p className="text-xs text-ink-secondary leading-relaxed mb-2">{effect}</p>}
 
       {relatedChampions && relatedChampions.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {relatedChampions.map((champ, i) => (
             <span
               key={i}
-              className="text-[11px] px-1.5 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-700/30"
+              className="text-[11px] px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-secondary"
             >
               {champ}
             </span>

@@ -91,6 +91,7 @@ async def get_patch_status() -> dict:
 @router.post("/status/refresh")
 async def refresh_patch_status(
     patch: Optional[str] = None,
+    _: str = Depends(verify_api_key),
 ) -> dict:
     """Refresh latest_available from Riot CDN. Called by n8n workflow."""
     from scripts.ingest_tft_static import get_latest_version

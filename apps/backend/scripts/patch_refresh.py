@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-TFT_PATCH_CACHE = Path.home() / ".tft-copilot" / "patch_cache.json"
+from app.config import settings
+
+TFT_PATCH_CACHE = Path(settings.tft_cache_dir) / "patch_cache.json"
 
 
 def load_latest_patch() -> dict:

@@ -1,18 +1,25 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { Message, Mode, MessageOut, Citation } from '../api/types';
-import { streamChat } from '../api/chat';
+import { streamChat, type StreamingCitation } from '../api/chat';
+import { streamDemoChat } from '../demo/demoEngine';
+import type { AppMode } from '../lib/featureFlags';
 
 export interface UseStreamingMessagesReturn {
   messages: Message[];
   isStreaming: boolean;
+  streamingCitations: Record<string, StreamingCitation>;
   error: string | null;
   clearMessages: () => void;
-  sendMessage: (opts: { sessionId: string; message: string; mode: Mode }) => void;
+  sendMessage: (opts: {
+    sessionId: string;
+    message: string;
+    mode: Mode;
+    onComplete?: (assistantMsg: Message, userMsg: Message) => void;
+  }) => void;
   abort: () => void;
   clearError: () => void;
 }
 
-/** Load persisted session messages (from API) into local state. */
 function toMessages(apiMessages: MessageOut[]): Message[] {
   return apiMessages.map((m) => ({
     role: m.role,
@@ -22,9 +29,13 @@ function toMessages(apiMessages: MessageOut[]): Message[] {
   }));
 }
 
-export function useStreamingMessages(history: MessageOut[]): UseStreamingMessagesReturn {
+export function useStreamingMessages(
+  history: MessageOut[],
+  appMode: AppMode = 'demo',
+): UseStreamingMessagesReturn {
   const [messages, setMessages] = useState<Message[]>(() => toMessages(history));
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingCitations, setStreamingCitations] = useState<Record<string, StreamingCitation>>({});
   const [error, setError] = useState<string | null>(null);
 
   const acRef = useRef<AbortController | null>(null);
@@ -32,22 +43,34 @@ export function useStreamingMessages(history: MessageOut[]): UseStreamingMessage
   const endedRef = useRef(false);
   const citationsRef = useRef<Citation[]>([]);
 
-  // Sync when history prop changes
   useEffect(() => {
     if (!isStreaming) {
       setMessages(toMessages(history));
+      setStreamingCitations({});
     }
   }, [history, isStreaming]);
 
   const clearMessages = useCallback(() => {
     setMessages([]);
+    setStreamingCitations({});
   }, []);
 
   const sendMessage = useCallback(
-    ({ sessionId, message, mode }: { sessionId: string; message: string; mode: Mode }) => {
+    ({
+      sessionId,
+      message,
+      mode,
+      onComplete,
+    }: {
+      sessionId: string;
+      message: string;
+      mode: Mode;
+      onComplete?: (assistantMsg: Message, userMsg: Message) => void;
+    }) => {
       endedRef.current = false;
       tokenAccRef.current = '';
       citationsRef.current = [];
+      setStreamingCitations({});
       setError(null);
       setIsStreaming(true);
 
@@ -57,95 +80,166 @@ export function useStreamingMessages(history: MessageOut[]): UseStreamingMessage
 
       acRef.current = new AbortController();
 
-      streamChat(
-        { sessionId, message, mode, stream: true, signal: acRef.current.signal },
-        {
-          onCitationStart: (citation) => {
-            const cit: Citation = {
+      const handlers = {
+        onCitationStart: (citation: { id: string; source: string; heading: string }) => {
+          const cit: Citation = {
+            id: citation.id,
+            source: citation.source,
+            heading: citation.heading || '',
+            text: '',
+            score: 0,
+          };
+          if (!citationsRef.current.some((c) => c.id === cit.id)) {
+            citationsRef.current.push(cit);
+          }
+          setStreamingCitations((prev) => ({
+            ...prev,
+            [citation.id]: {
               id: citation.id,
               source: citation.source,
               heading: citation.heading || '',
               text: '',
               score: 0,
-            };
-            citationsRef.current.push(cit);
-          },
-          onCitationProgress: (citation) => {
-            const idx = citationsRef.current.findIndex(c => c.id === citation.id);
-            if (idx >= 0) {
-              citationsRef.current[idx] = {
-                ...citationsRef.current[idx],
-                text: citation.text_preview || '',
-              };
-            }
-          },
-          onCitationEnd: (citation) => {
-            const idx = citationsRef.current.findIndex(c => c.id === citation.id);
-            if (idx >= 0) {
-              citationsRef.current[idx] = {
-                ...citationsRef.current[idx],
-                text: citation.text,
-                score: citation.score,
-              };
-            }
-          },
-          onToken: (token) => {
-            tokenAccRef.current += token;
-            setMessages((prev) => {
-              const last = prev[prev.length - 1];
-              if (last?.isStreaming) {
-                return [...prev.slice(0, -1), { ...last, content: tokenAccRef.current }];
-              }
-              return prev;
-            });
-          },
-          onDone: (_usage) => {
-            if (endedRef.current) return;
-            endedRef.current = true;
-            setMessages((prev) => {
-              const last = prev[prev.length - 1];
-              if (last?.isStreaming) {
-                return [...prev.slice(0, -1), { ...last, content: tokenAccRef.current, isStreaming: false, citations: [...citationsRef.current] as Citation[] }];
-              }
-              return prev;
-            });
-            setIsStreaming(false);
-          },
-          onError: (err) => {
-            if (endedRef.current) return;
-            endedRef.current = true;
-            const isAbort = err.name === 'AbortError';
-            const isTimeout = isAbort && !tokenAccRef.current;
-            if (isAbort) {
-              setMessages((prev) => {
-                const last = prev[prev.length - 1];
-                if (last?.isStreaming) {
-                  const msg = isTimeout
-                    ? 'Request timed out after 60s — Ollama may be slow. Try again.'
-                    : tokenAccRef.current;
-                  return [...prev.slice(0, -1), { ...last, content: msg, isStreaming: false, citations: [...citationsRef.current] as Citation[] }];
-                }
-                return prev;
-              });
-            } else {
-              setError(err.message);
-              setMessages((prev) => {
-                const last = prev[prev.length - 1];
-                if (last?.isStreaming) {
-                  return [
-                    ...prev.slice(0, -1),
-                    { ...last, content: `Error: ${err.message}`, isStreaming: false },
-                  ];
-                }
-                return prev;
-              });
-            }
-            setIsStreaming(false);
-          },
+              status: 'loading',
+            },
+          }));
         },
-      );
+        onCitationProgress: (citation: { id: string; text_preview: string }) => {
+          const idx = citationsRef.current.findIndex((c) => c.id === citation.id);
+          if (idx >= 0) {
+            citationsRef.current[idx] = {
+              ...citationsRef.current[idx],
+              text: citation.text_preview || '',
+            };
+          }
+          setStreamingCitations((prev) => {
+            const existing = prev[citation.id];
+            if (!existing) return prev;
+            return {
+              ...prev,
+              [citation.id]: {
+                ...existing,
+                textPreview: citation.text_preview || '',
+                status: 'progress',
+              },
+            };
+          });
+        },
+        onCitationEnd: (citation: {
+          id: string;
+          text: string;
+          score: number;
+          source: string;
+          heading: string;
+        }) => {
+          const idx = citationsRef.current.findIndex((c) => c.id === citation.id);
+          const completed: Citation = {
+            id: citation.id,
+            source: citation.source,
+            heading: citation.heading || '',
+            text: citation.text,
+            score: citation.score,
+          };
+          if (idx >= 0) {
+            citationsRef.current[idx] = completed;
+          } else {
+            citationsRef.current.push(completed);
+          }
+          setStreamingCitations((prev) => ({
+            ...prev,
+            [citation.id]: {
+              ...completed,
+              status: 'complete',
+            },
+          }));
+        },
+        onToken: (token: string) => {
+          tokenAccRef.current += token;
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last?.isStreaming) {
+              return [...prev.slice(0, -1), { ...last, content: tokenAccRef.current }];
+            }
+            return prev;
+          });
+        },
+        onDone: (_usage: Record<string, number>) => {
+          if (endedRef.current) return;
+          endedRef.current = true;
+          const finalCitations = [...citationsRef.current];
+          const finalAssistant: Message = {
+            role: 'assistant',
+            content: tokenAccRef.current,
+            isStreaming: false,
+            citations: finalCitations,
+          };
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last?.isStreaming) {
+              return [...prev.slice(0, -1), finalAssistant];
+            }
+            return prev;
+          });
+          setStreamingCitations({});
+          setIsStreaming(false);
+          onComplete?.(finalAssistant, userMsg);
+        },
+        onError: (err: Error) => {
+          if (endedRef.current) return;
+          endedRef.current = true;
+          const isAbort = err.name === 'AbortError';
+          const isTimeout = isAbort && !tokenAccRef.current;
+          if (isAbort) {
+            const fallbackMsg = isTimeout
+              ? 'Request timed out after 60s. Verify Ollama is running and try again.'
+              : tokenAccRef.current || 'Generation stopped.';
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              if (last?.isStreaming) {
+                return [
+                  ...prev.slice(0, -1),
+                  {
+                    ...last,
+                    content: fallbackMsg,
+                    isStreaming: false,
+                    citations: [...citationsRef.current],
+                  },
+                ];
+              }
+              return prev;
+            });
+          } else {
+            setError(
+              appMode === 'local'
+                ? `${err.message}. Check that FastAPI & Ollama are running, or switch to Demo Mode.`
+                : err.message,
+            );
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              if (last?.isStreaming) {
+                return [
+                  ...prev.slice(0, -1),
+                  { ...last, content: `Error: ${err.message}`, isStreaming: false },
+                ];
+              }
+              return prev;
+            });
+          }
+          setStreamingCitations({});
+          setIsStreaming(false);
+        },
+      };
+
+      if (appMode === 'demo') {
+        void streamDemoChat({ message, mode, signal: acRef.current.signal }, handlers);
+      } else {
+        void streamChat(
+          { sessionId, message, mode, stream: true, signal: acRef.current.signal },
+          handlers,
+        ).catch((err) => handlers.onError(err as Error));
+      }
     },
-    [],
+    [appMode],
   );
 
   const abort = useCallback(() => {
@@ -156,5 +250,14 @@ export function useStreamingMessages(history: MessageOut[]): UseStreamingMessage
 
   useEffect(() => () => acRef.current?.abort(), []);
 
-  return { messages, isStreaming, error, clearMessages, sendMessage, abort, clearError };
+  return {
+    messages,
+    isStreaming,
+    streamingCitations,
+    error,
+    clearMessages,
+    sendMessage,
+    abort,
+    clearError,
+  };
 }

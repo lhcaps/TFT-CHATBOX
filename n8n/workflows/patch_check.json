@@ -19,7 +19,7 @@
     },
     {
       "parameters": {
-        "url": "http://backend:8000/health",
+        "url": "http://backend:8000/api/health",
         "method": "GET"
       },
       "name": "Health Check",

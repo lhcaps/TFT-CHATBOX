@@ -114,7 +114,7 @@ export interface CompBlock {
 
 export function parseCompBlocks(content: string): CompBlock[] {
   const blocks: CompBlock[] = [];
-  const regex = /(?:^|\n)(#{1,3}\s+Comp:\s*.+?(?=\n#{1,3}\s+Comp:|\n*(?:-{3,}|\*{3,}|$)))/gm;
+  const regex = /(?:^|\n)(#{1,3}\s+Comp:\s*[\s\S]+?)(?=\n#{1,3}\s+Comp:|\n\n|\n*(?:-{3,}|\*{3,})|$)/g;
   let lastIndex = 0;
   let match;
 
@@ -123,7 +123,7 @@ export function parseCompBlocks(content: string): CompBlock[] {
       const textBefore = content.slice(lastIndex, match.index).trim();
       if (textBefore) blocks.push({ type: 'text', raw: textBefore });
     }
-    blocks.push({ type: 'comp', raw: match[0].trim() });
+    blocks.push({ type: 'comp', raw: match[1].trim() });
     lastIndex = match.index + match[0].length;
   }
 
@@ -186,7 +186,7 @@ export class EntityMarkerBuffer {
 export function parseEntityBlocks(content: string): ContentBlock[] {
   const blocks: ContentBlock[] = [];
 
-  const compRegex = /(^|\n)(#{1,3}\s+Comp:\s*.+?(?=\n#{1,3}\s+Comp:|\n*(?:-{3,}|\*{3,}|$)))/gm;
+  const compRegex = /(^|\n)(#{1,3}\s+Comp:\s*[\s\S]+?)(?=\n#{1,3}\s+Comp:|\n\n|\n*(?:-{3,}|\*{3,})|$)/g;
   let lastIndex = 0;
   let match;
 
@@ -195,7 +195,7 @@ export function parseEntityBlocks(content: string): ContentBlock[] {
       const textBefore = content.slice(lastIndex, match.index);
       parseEntityMarkersInText(textBefore, blocks);
     }
-    blocks.push({ kind: 'comp', raw: match[2] });
+    blocks.push({ kind: 'comp', raw: match[2].trim() });
     lastIndex = match.index + match[0].length;
   }
 

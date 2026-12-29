@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from 'react';
 
 export interface GpuStatus {
   gpu_available: boolean;
@@ -8,52 +8,47 @@ export interface GpuStatus {
   models_loaded: string[];
 }
 
-const GPU_ENDPOINT = "/api/health/gpu";
-const POLL_INTERVAL_MS = 30_000; // 30 seconds
+const EMPTY_GPU: GpuStatus = {
+  gpu_available: false,
+  vram_used_mb: null,
+  vram_total_mb: null,
+  percent_used: null,
+  models_loaded: [],
+};
+
+const GPU_ENDPOINT = '/api/health/gpu';
+const POLL_INTERVAL_MS = 30_000;
 
 async function fetchGpuStatus(): Promise<GpuStatus> {
   const res = await fetch(GPU_ENDPOINT);
-  if (!res.ok) {
-    return {
-      gpu_available: false,
-      vram_used_mb: null,
-      vram_total_mb: null,
-      percent_used: null,
-      models_loaded: [],
-    };
-  }
+  if (!res.ok) return EMPTY_GPU;
   return res.json() as Promise<GpuStatus>;
 }
 
-export function useGpuStatus() {
-  const [status, setStatus] = useState<GpuStatus>({
-    gpu_available: false,
-    vram_used_mb: null,
-    vram_total_mb: null,
-    percent_used: null,
-    models_loaded: [],
-  });
+export function useGpuStatus(enabled = true) {
+  const [status, setStatus] = useState<GpuStatus>(EMPTY_GPU);
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     try {
       const data = await fetchGpuStatus();
       setStatus(data);
-    } catch (err) {
-      // Non-blocking — keep existing state on network errors
-      console.warn("[useGpuStatus] Failed to fetch GPU status:", err);
+    } catch {
+      setStatus(EMPTY_GPU);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    // Initial fetch
+    if (!enabled) {
+      setStatus(EMPTY_GPU);
+      return;
+    }
     void refresh();
-
     const interval = setInterval(() => {
       void refresh();
     }, POLL_INTERVAL_MS);
-
     return () => clearInterval(interval);
-  }, [refresh]);
+  }, [enabled, refresh]);
 
   return status;
 }

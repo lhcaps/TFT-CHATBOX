@@ -1,32 +1,33 @@
-import { useGpuStatus, type GpuStatus } from "../hooks/useGpuStatus";
+import { Cpu } from 'lucide-react';
+import { useGpuStatus, type GpuStatus } from '../hooks/useGpuStatus';
+import { useFeatureFlag } from '../lib/featureFlags';
 
 interface GpuBadgeProps {
   status: GpuStatus;
+  demoMode?: boolean;
 }
 
-export function GpuBadge({ status }: GpuBadgeProps) {
+export function GpuBadge({ status, demoMode = false }: GpuBadgeProps) {
+  if (demoMode) {
+    return (
+      <span
+        title="Running in browser sandbox mode with verified Set 17 snapshot fixtures"
+        className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-ink-muted px-2 py-0.5 rounded-md border border-border bg-surface"
+      >
+        <Cpu className="w-3 h-3 text-amber-accent" strokeWidth={1.75} />
+        <span>No GPU required</span>
+      </span>
+    );
+  }
+
   if (!status.gpu_available) {
     return (
       <span
-        title="GPU status unavailable"
-        style={{
-          fontSize: "0.7rem",
-          color: "var(--muted-foreground, #6b7280)",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: "4px",
-        }}
+        title="Local GPU / Ollama status unavailable"
+        className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-ink-muted"
       >
-        <span
-          style={{
-            display: "inline-block",
-            width: 6,
-            height: 6,
-            borderRadius: "50%",
-            backgroundColor: "#6b7280",
-          }}
-        />
-        GPU N/A
+        <span className="w-1.5 h-1.5 rounded-full bg-ink-muted shrink-0" />
+        <span>GPU N/A</span>
       </span>
     );
   }
@@ -34,38 +35,23 @@ export function GpuBadge({ status }: GpuBadgeProps) {
   const used = status.vram_used_mb ?? 0;
   const total = status.vram_total_mb ?? 1;
   const pct = status.percent_used ?? 0;
-
-  const color =
-    pct > 80 ? "#ef4444" : pct > 60 ? "#eab308" : "#22c55e";
+  const dotClass = pct > 80 ? 'bg-danger' : pct > 60 ? 'bg-warn' : 'bg-ok';
 
   return (
     <span
-      title={`${used} / ${total} MB VRAM · ${status.models_loaded.join(", ") || "no models loaded"}`}
-      style={{
-        fontSize: "0.7rem",
-        color: "var(--muted-foreground, #6b7280)",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "4px",
-        cursor: "default",
-      }}
+      title={`${used} / ${total} MB VRAM | ${status.models_loaded.join(', ') || 'idle'}`}
+      className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono tabular-nums text-ink-secondary px-2 py-0.5 rounded-md border border-border bg-surface"
     >
-      <span
-        style={{
-          display: "inline-block",
-          width: 6,
-          height: 6,
-          borderRadius: "50%",
-          backgroundColor: color,
-          flexShrink: 0,
-        }}
-      />
-      {used} / {total} MB
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
+      <span>
+        {used}/{total} MB
+      </span>
     </span>
   );
 }
 
 export function GpuStatusBadge() {
-  const status = useGpuStatus();
-  return <GpuBadge status={status} />;
+  const demoMode = useFeatureFlag('demo_mode');
+  const status = useGpuStatus(!demoMode);
+  return <GpuBadge status={status} demoMode={demoMode} />;
 }

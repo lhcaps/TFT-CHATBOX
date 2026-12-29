@@ -1,11 +1,13 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { Send, Square } from 'lucide-react';
 import { Button } from '~/components/ui/button';
 import { Textarea } from '~/components/ui/textarea';
-import { Send } from 'lucide-react';
 
 interface ComposerProps {
   onSend: (message: string) => void;
-  disabled: boolean;
+  onAbort?: () => void;
+  isStreaming?: boolean;
+  disabled?: boolean;
   placeholder?: string;
   coachMode?: boolean;
   activePreset?: string | null;
@@ -15,11 +17,20 @@ interface ComposerProps {
 const SCENARIO_PRESETS = [
   { tag: '[fast8]', label: 'Fast 8' },
   { tag: '[hyperoll]', label: 'Hyperoll' },
-  { tag: '[1star]', label: '1-Star' },
+  { tag: '[1star]', label: '1-Star Opener' },
   { tag: '[lategame]', label: 'Late Game' },
 ];
 
-export function Composer({ onSend, disabled, placeholder = 'Ask about TFT strategies...', coachMode, activePreset, onPresetChange }: ComposerProps) {
+export function Composer({
+  onSend,
+  onAbort,
+  isStreaming = false,
+  disabled,
+  placeholder = 'Ask Set 19 stats, unlocks, or pivots...',
+  coachMode = false,
+  activePreset = null,
+  onPresetChange,
+}: ComposerProps) {
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -27,7 +38,7 @@ export function Composer({ onSend, disabled, placeholder = 'Ask about TFT strate
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
   }, [input]);
 
   const submit = useCallback(() => {
@@ -40,43 +51,46 @@ export function Composer({ onSend, disabled, placeholder = 'Ask about TFT strate
     textareaRef.current?.focus();
   }, [input, disabled, onSend, activePreset]);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    }
-  }, [submit]);
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    },
+    [submit],
+  );
 
   return (
-    <>
-      {coachMode && (
-        <div className="px-4 pt-3 pb-1">
-          <div className="flex items-center gap-2 max-w-4xl mx-auto mb-1">
-            <span className="text-xs text-gray-500">Scenario:</span>
-            <div className="flex flex-wrap gap-1.5">
-              {SCENARIO_PRESETS.map((preset) => {
-                const isActive = activePreset === preset.tag;
-                return (
-                  <button
-                    key={preset.tag}
-                    onClick={() => onPresetChange?.(isActive ? null : preset.tag)}
-                    title={`Add ${preset.tag} prefix`}
-                    className={`text-xs px-2 py-1 rounded border transition-colors ${
-                      isActive
-                        ? 'bg-purple-600 text-white border-purple-500'
-                        : 'bg-gray-700/50 text-gray-400 border-gray-600/40 hover:bg-gray-600/50 hover:text-gray-300'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
+    <div className="shrink-0 border-t border-border bg-sidebar px-3 sm:px-6 py-3">
+      <div className="max-w-3xl mx-auto">
+        {coachMode && (
+          <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-ink-muted mr-1">
+              Scenario
+            </span>
+            {SCENARIO_PRESETS.map((preset) => {
+              const isActive = activePreset === preset.tag;
+              return (
+                <button
+                  key={preset.tag}
+                  type="button"
+                  onClick={() => onPresetChange?.(isActive ? null : preset.tag)}
+                  aria-pressed={isActive}
+                  className={`text-xs px-2.5 py-1 rounded-md border transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-accent cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-soft text-amber-accent border-amber-border font-medium'
+                      : 'bg-surface text-ink-secondary border-border hover:bg-elevated hover:text-ink'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      )}
-      <div className="border-t border-gray-700 bg-gray-800 px-4 md:px-6 py-4">
-        <div className="flex gap-3 max-w-4xl mx-auto items-end">
+        )}
+
+        <div className="flex gap-2.5 items-end">
           <Textarea
             ref={textareaRef}
             value={input}
@@ -85,17 +99,37 @@ export function Composer({ onSend, disabled, placeholder = 'Ask about TFT strate
             placeholder={placeholder}
             disabled={disabled}
             rows={1}
-            style={{ minHeight: '48px', maxHeight: '120px' }}
           />
-          <Button
-            onClick={submit}
-            disabled={disabled || !input.trim()}
-          >
-            <Send className="w-4 h-4" />
-            Send
-          </Button>
+          {isStreaming ? (
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={onAbort}
+              className="h-[44px] px-4 shrink-0"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
+              <span>Stop</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={submit}
+              disabled={disabled || !input.trim()}
+              className="h-[44px] px-4 shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Send</span>
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-muted">
+          <span>Enter to send, Shift+Enter for new line</span>
+          {activePreset && (
+            <span className="font-mono text-amber-accent">prefix: {activePreset}</span>
+          )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

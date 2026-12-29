@@ -37,6 +37,7 @@ async def ingest_obsidian(_: str = Depends(verify_api_key)) -> dict:
 @router.post("/tft-static")
 async def ingest_tft_static_route(
     patch: str | None = None,
+    _: str = Depends(verify_api_key),
 ) -> dict:
     """Trigger TFT static data ingestion.
 
@@ -172,6 +173,7 @@ async def ingest_patch_notes_route(
 async def ingest_metatft_route(
     source: str | None = None,
     patch: str | None = None,
+    _: str = Depends(verify_api_key),
 ) -> dict:
     """Ingest MetaTFT comps and/or Space Gods set overview.
 
@@ -221,7 +223,7 @@ async def ingest_metatft_route(
 
 
 @router.post("/tft-set17")
-async def ingest_tft_set17_route() -> dict:
+async def ingest_tft_set17_route(_: str = Depends(verify_api_key)) -> dict:
     """Ingest the TFT Set 17 / Patch 17.1 clean data pack into the RAG DB.
 
     Loads tft_set17_patch17_1_data_pack.json and converts each section into
@@ -263,7 +265,10 @@ class BatchIngestRequest(BaseModel):
 
 
 @router.post("/batch")
-async def ingest_batch(request: BatchIngestRequest) -> dict:
+async def ingest_batch(
+    request: BatchIngestRequest,
+    _: str = Depends(verify_api_key),
+) -> dict:
     """Trigger batch ingestion from a specific data source.
 
     Uses modular processor classes to ingest TFT data into vector DB.
@@ -305,7 +310,7 @@ async def ingest_batch(request: BatchIngestRequest) -> dict:
 
 
 @router.post("/batch/all")
-async def ingest_all_batches() -> dict:
+async def ingest_all_batches(_: str = Depends(verify_api_key)) -> dict:
     """Trigger ingestion from all data sources.
 
     Runs all 7 processors sequentially.

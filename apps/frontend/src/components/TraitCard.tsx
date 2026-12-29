@@ -5,20 +5,22 @@ interface TraitCardProps {
 }
 
 export function TraitCard({ name, count, bonus }: TraitCardProps) {
-  const breakpointColor = count >= 6 ? 'text-purple-400' : count >= 3 ? 'text-blue-400' : 'text-gray-400';
+  const tierClass =
+    count >= 6
+      ? 'border-amber-border bg-amber-soft text-amber-accent'
+      : count >= 3
+      ? 'border-border-strong bg-elevated text-ink'
+      : 'border-border bg-canvas text-ink-secondary';
 
   return (
-    <div className="rounded-lg border border-purple-500/30 bg-gray-800/50 px-3 py-2 max-w-[320px] hover:-translate-y-0.5 transition-all">
+    <div className="my-2 max-w-[380px] rounded-lg border border-border bg-surface px-3.5 py-2.5">
       <div className="flex items-center gap-2 mb-1">
-        <span className="font-bold text-sm text-gray-100">{name}</span>
-        <span className={`text-xs font-bold ${breakpointColor}`}>{count}</span>
+        <span className="font-semibold text-sm text-ink">{name}</span>
+        <span className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded border ${tierClass}`}>
+          {count}
+        </span>
       </div>
-
-      {bonus && (
-        <div className="text-xs text-gray-300 leading-relaxed">
-          {bonus}
-        </div>
-      )}
+      {bonus && <p className="text-xs text-ink-secondary leading-relaxed">{bonus}</p>}
     </div>
   );
 }

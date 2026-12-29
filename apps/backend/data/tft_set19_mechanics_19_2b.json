@@ -1,0 +1,444 @@
+{
+  "metadata": {
+    "title": "TFT Set 19: Prismatic Tour — Mechanics, 32 Unlocks, 5 Prismatic Quests & Patch 19.2/19.2b Diff",
+    "set": 19,
+    "set_name": "Prismatic Tour",
+    "active_patch": "19.2b",
+    "release_dates": {
+      "set_19_live": "2026-12-02",
+      "patch_19_2": "2026-12-15",
+      "patch_19_2b": "2026-12-18",
+      "next_patch_expected": "2027-01-06"
+    },
+    "verified_on": "2026-12-29",
+    "counts": {
+      "champion_unlocks": 32,
+      "prismatic_tour_quests": 5,
+      "patch_19_2b_champions_changed": 2
+    }
+  },
+  "champion_unlocks": [
+    {
+      "id": "kobuko",
+      "name": "Kobuko",
+      "api_name": "DA_Kobuko19",
+      "cost": 1,
+      "req_level": null,
+      "category": "Item / Star-up",
+      "quest": "Field a 2-star Ziggs holding 1 item.",
+      "tip": "Slam any flexible AP or mana component early on Ziggs 2 to unlock Kobuko before Stage 3."
+    },
+    {
+      "id": "ashe",
+      "name": "Ashe",
+      "api_name": "DA_Ashe19",
+      "cost": 2,
+      "req_level": null,
+      "category": "Item / Star-up",
+      "quest": "Field a Beach Pop champion holding 2 items.",
+      "tip": "Stack two items on Zoe or Taric early to pull Ashe into Stage 2-3 shops."
+    },
+    {
+      "id": "lulu",
+      "name": "Lulu",
+      "api_name": "DA_Lulu19",
+      "cost": 2,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Have Hyperpop champions cast abilities 10 times with Hyperpop active.",
+      "tip": "Pairs naturally with Ziggs + Kobuko opener; mana items accelerate the 10-cast counter."
+    },
+    {
+      "id": "samira",
+      "name": "Samira",
+      "api_name": "DA_Samira19",
+      "cost": 2,
+      "req_level": null,
+      "category": "Item / Star-up",
+      "quest": "Equip 2 items on a Classical, Renegade, or Trickshot champion.",
+      "tip": "Holding early AD items on Katarina unlocks Samira fast for Classical reroll tempo."
+    },
+    {
+      "id": "seraphine",
+      "name": "Seraphine",
+      "api_name": "DA_Seraphine19_Indie",
+      "cost": 2,
+      "req_level": null,
+      "category": "Gold / Level / Positioning",
+      "quest": "Reroll your shop 4 times before the Stage 2 Carousel.",
+      "tip": "Budget 8 gold on 2-1 to 2-3 if committing to Seraphine / Bodyguard reroll."
+    },
+    {
+      "id": "tristana",
+      "name": "Tristana",
+      "api_name": "DA_Tristana19",
+      "cost": 2,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Score 5 kills while Hyperpop is active.",
+      "tip": "Prioritize early offensive slams so Ziggs/Lulu finish low-HP targets reliably."
+    },
+    {
+      "id": "evelynn",
+      "name": "Evelynn",
+      "api_name": "DA_Evelynn19",
+      "cost": 3,
+      "req_level": null,
+      "category": "Trait / Star-level",
+      "quest": "Field 3 unique K/DA or Renegade champions.",
+      "tip": "Lillia + Neeko + Gragas or Qiyana quickly unlocks Evelynn for mid-game K/DA boards."
+    },
+    {
+      "id": "tibbers",
+      "name": "Tibbers",
+      "api_name": "DA_Tibbers19",
+      "cost": 3,
+      "req_level": null,
+      "category": "Item / Star-up",
+      "quest": "Field a 2-star Annie holding 1 item.",
+      "tip": "Annie 2 with any tank/AP slam unlocks Tibbers immediately; also note Annie's 19.2b shield nerf."
+    },
+    {
+      "id": "alistar",
+      "name": "Alistar",
+      "api_name": "DA_Alistar19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Item / Star-up",
+      "quest": "Equip a Chain Vest onto a Caster or Marksman champion at Level 7+.",
+      "tip": "Temporarily drop a Chain Vest component on a backline unit during 4-1 rollprep, then reforge or remove if desired."
+    },
+    {
+      "id": "alune",
+      "name": "Alune",
+      "api_name": "DA_Alune19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Trait / Star-level",
+      "quest": "Field 4 unique Heartsteel or Prodigy champions at Level 7+.",
+      "tip": "Key gateway unit into unlocking 5-cost Aphelios via Alune 2-star."
+    },
+    {
+      "id": "jinx",
+      "name": "Jinx",
+      "api_name": "DA_Jinx19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Item / Star-up",
+      "quest": "Equip 3 items on an Ionic Spark or Hitmaker champion at Level 7+.",
+      "tip": "Itemize Tristana, Lux, or Elise with 3 completed items on your 3-5 / 4-1 push."
+    },
+    {
+      "id": "kayle",
+      "name": "Kayle",
+      "api_name": "DA_Kayle19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Trait / Star-level",
+      "quest": "Field 4 unique Pentakill or Swiftstriker champions at Level 7+.",
+      "tip": "Combine Gnar, Olaf, Karthus, Viego, or Swiftstrikers to unlock Kayle on curve."
+    },
+    {
+      "id": "thresh",
+      "name": "Thresh",
+      "api_name": "DA_Thresh19",
+      "cost": 4,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Have enemies spend a total of 275 seconds Captivated by Classical.",
+      "tip": "Run Classical early with Nasus and Renata Glasc to stack Captivate seconds steadily."
+    },
+    {
+      "id": "vayne",
+      "name": "Vayne",
+      "api_name": "DA_Vayne19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Trait / Star-level",
+      "quest": "Reach 5 unique star levels of Rock or Trickshot champions at Level 7+.",
+      "tip": "A 2-star Varus + 2-star Camille + 1-star Olaf already hits 5 unique star levels."
+    },
+    {
+      "id": "wukong",
+      "name": "Wukong",
+      "api_name": "DA_Wukong19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Xayah-fielded",
+      "quest": "Have allies deal 25,000 total damage while fielding Xayah.",
+      "tip": "Must keep Xayah on board while tracking; pairs directly with Janna and Lee Sin unlock paths."
+    },
+    {
+      "id": "yasuo",
+      "name": "Yasuo",
+      "api_name": "DA_Yasuo19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Trait / Star-level",
+      "quest": "Reach 7 unique star levels of True Damage or Slayer champions at Level 7+.",
+      "tip": "Upgrade Kennen, Qiyana, Ekko, and Senna early to hit 7 star levels cleanly by 4-1."
+    },
+    {
+      "id": "zac",
+      "name": "Zac",
+      "api_name": "DA_Zac19",
+      "cost": 4,
+      "req_level": 7,
+      "category": "Trait / Star-level",
+      "quest": "Field 5 unique Beach Pop or Juggernaut champions at Level 7+.",
+      "tip": "Mix Beach Pop units (Taric, Zoe, Renekton, Syndra) with any Juggernaut flex."
+    },
+    {
+      "id": "akali_kda",
+      "name": "Akali (K/DA)",
+      "api_name": "DA_AkaliKDA19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Trait / Star-level",
+      "quest": "Reach 12 unique star levels of K/DA champions while True Damage Akali is still locked.",
+      "tip": "Mutually exclusive with True Damage Akali; commit to K/DA upgrades early."
+    },
+    {
+      "id": "akali_true_damage",
+      "name": "Akali (True Damage)",
+      "api_name": "DA_Akali_TrueDamage19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Earn 320 True Damage Bling while K/DA Akali is still locked.",
+      "tip": "Mutually exclusive with K/DA Akali; open True Damage in Stage 2 to finish 320 Bling by Stage 4."
+    },
+    {
+      "id": "aphelios",
+      "name": "Aphelios",
+      "api_name": "DA_Aphelios19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Item / Star-up",
+      "quest": "Field a 2-star Alune or 2-star Yone.",
+      "tip": "Patch 19.2 buffed Aphelios Base AD (60 -> 65) and 3-star ceiling (8,000 dmg)."
+    },
+    {
+      "id": "gwen",
+      "name": "Gwen",
+      "api_name": "DA_Gwen19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Have Ionic Spark fans cheer 250 times.",
+      "tip": "Keep deep Ionic Spark active throughout Stage 3-4 to finish fan cheers naturally."
+    },
+    {
+      "id": "janna",
+      "name": "Janna",
+      "api_name": "DA_Janna19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Xayah-fielded",
+      "quest": "Earn 25 interest gold while fielding Xayah.",
+      "tip": "Requires 5 full rounds above 50 gold with Xayah on the board."
+    },
+    {
+      "id": "lee_sin",
+      "name": "Lee Sin",
+      "api_name": "DA_LeeSin19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Xayah-fielded",
+      "quest": "Deal 40 player damage while fielding Xayah.",
+      "tip": "Win streaks with Xayah speed this up dramatically; pairs with Wukong & Janna Gu Feng lines."
+    },
+    {
+      "id": "mordekaiser",
+      "name": "Mordekaiser",
+      "api_name": "DA_Mordekaiser19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Trait / Star-level",
+      "quest": "Reach 9 unique star levels of Pentakill champions in combat.",
+      "tip": "Upgrade Gnar, Olaf, Karthus, Viego, and Yorick/Kayle to cross 9 star levels cleanly."
+    },
+    {
+      "id": "pyke",
+      "name": "Pyke",
+      "api_name": "DA_Pyke19",
+      "cost": 5,
+      "req_level": 7,
+      "category": "Gold / Level / Positioning",
+      "quest": "End player combat with 85 or more gold at Level 7+.",
+      "tip": "Greed econ after Stage 3-5 if HP allows; one combat end at 85g permanently unlocks Pyke."
+    },
+    {
+      "id": "taliyah",
+      "name": "Taliyah",
+      "api_name": "DA_Taliyah19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Gold / Level / Positioning",
+      "quest": "Field a champion of each cost starting on a Beach Pop hex.",
+      "tip": "Spread 1c, 2c, 3c, 4c units onto Beach Pop hexes once your Beach Pop emblem/board enables hexes."
+    },
+    {
+      "id": "teemo",
+      "name": "Teemo",
+      "api_name": "DA_Teemo19",
+      "cost": 5,
+      "req_level": null,
+      "category": "Counter",
+      "quest": "Accumulate 900 Hype using Hyperpop.",
+      "tip": "Stack Hyperpop units (Ziggs, Kobuko, Lulu, Tristana) with mana generation for high cast frequency."
+    },
+    {
+      "id": "vladimir",
+      "name": "Vladimir",
+      "api_name": "DA_Vladimir19",
+      "cost": 5,
+      "req_level": 8,
+      "category": "Gold / Level / Positioning",
+      "quest": "At Level 8+, position only 1 champion in your front two rows.",
+      "tip": "Pull all melee except one solo tank into the back two rows for a single fight at Level 8."
+    },
+    {
+      "id": "baron_nashor",
+      "name": "Baron Nashor",
+      "api_name": "DA_BaronNashor19",
+      "cost": 7,
+      "req_level": null,
+      "category": "Trait / Star-level",
+      "quest": "Collect all 5 Mystical Instruments (one of each rarity) via Malzahar's Composer trait and have your strongest Malzahar deal 60,000 total damage.",
+      "tip": "Itemize Malzahar early with mana + AP (Adaptive Helm / Jeweled Gauntlet) and never miss Mystical Instrument shop buys."
+    },
+    {
+      "id": "rakan",
+      "name": "Rakan",
+      "api_name": "DA_Rakan19",
+      "cost": 7,
+      "req_level": 8,
+      "category": "Gold / Level / Positioning",
+      "quest": "At Level 8+, win 4 player combats in a row and/or lose 3 player combats in a row.",
+      "tip": "Either commit to a clean 4-win cap on 4-2 or pivot into a controlled 3-loss econ dip after hitting Level 8."
+    },
+    {
+      "id": "smeech",
+      "name": "Smeech",
+      "api_name": "DA_Smeech19",
+      "cost": 7,
+      "req_level": 9,
+      "category": "Trait / Star-level",
+      "quest": "At Level 9+, field 9 or more non-unique traits simultaneously in combat.",
+      "tip": "Jazz soup flex board at Level 9; Patch 19.2 buffed Smeech's single-target damage and armor."
+    },
+    {
+      "id": "sona",
+      "name": "Sona",
+      "api_name": "DA_Sona19",
+      "cost": 7,
+      "req_level": 10,
+      "category": "Counter",
+      "quest": "At Level 10, have Collab champions become inspired 20 times in player combat.",
+      "tip": "Untargetable Producer unit (hp: None in client stats); only chase on massive econ augments (Hedge Fund / Level Up!)."
+    }
+  ],
+  "prismatic_tour_quests": [
+    {
+      "band": "Heartsteel",
+      "augment": "Heartsteel Prismatic Tour",
+      "requirement": "Keep 7 Heartsteel active while accumulating massive physical/magic damage dealt, damage mitigated, and healing milestones.",
+      "reward": "Unlocks HEARTSTEEL IS BACK! Prismatic comeback tier with amplified stats and cashout value.",
+      "difficulty": "Approachable"
+    },
+    {
+      "band": "Ionic Spark",
+      "augment": "Ionic Spark Prismatic Tour",
+      "requirement": "Reach 7 then 10 Ionic Spark active and collect 10 2-star fan signatures on Fansign hexes across rounds.",
+      "reward": "Arena-wide fan rushes continuously gift bonus items, stats, and crowd buffs to your team.",
+      "difficulty": "High"
+    },
+    {
+      "band": "K/DA",
+      "augment": "K/DA Prismatic Tour",
+      "requirement": "Reach 21 total star levels of K/DA champions fielded simultaneously.",
+      "reward": "Ascends core K/DA champions toward 4-star potential and unleashes enhanced global song effects.",
+      "difficulty": "Very High"
+    },
+    {
+      "band": "Pentakill",
+      "augment": "Pentakill Prismatic Tour",
+      "requirement": "Activate 7 Pentakill, trigger a combat Pentakill execution, accumulate carry kills, and push Tactician Level to 10.",
+      "reward": "Spawns aggressive mosh-pit ghouls that execute targets and deal max-Health damage.",
+      "difficulty": "Very High"
+    },
+    {
+      "band": "True Damage",
+      "augment": "True Damage Prismatic Tour",
+      "requirement": "Maintain 5 True Damage active while hitting an exact alternating win/loss sequence (A-Side / B-Side).",
+      "reward": "Massive true-damage amplification (99% bonus true damage) plus amplified Bling gold rewards.",
+      "difficulty": "High"
+    }
+  ],
+  "patch_history": {
+    "19.2b": {
+      "date": "2026-12-18",
+      "type": "hotfix",
+      "summary": "Targeted hotfix nerfing only 2-cost reroll outliers Annie and Jax. Traits, items, and augments unchanged.",
+      "champions": {
+        "annie": [
+          "Shield AP scaling nerfed: 325/375/525 -> 300/350/475 (4-star: 700)"
+        ],
+        "jax": [
+          "Empowered attack AP damage nerfed: 200/300/480 -> 190/285/450 (4-star: 765)"
+        ]
+      },
+      "items": {}
+    },
+    "19.2": {
+      "date": "2026-12-15",
+      "type": "balance_patch",
+      "summary": "Trimmed early reroll & on-hit outliers (Jax, Aurora, Ashe, Graves), raised 5-cost & 7-cost ceilings (Aphelios, Dr. Mundo, Nunu, Smeech), buffed core tank/utility items, and tuned Prismatic Tour quests.",
+      "champions": {
+        "jax": [
+          "EDM laser AP damage nerfed: 50/75/115 -> 42/63/100"
+        ],
+        "aurora": [
+          "Leap range nerfed: 10 -> 4 hexes"
+        ],
+        "ashe": [
+          "On-hit effectiveness nerfed: 60% -> 45% (paired with Lulu Whimsy bugfix)"
+        ],
+        "graves": [
+          "On-hit effectiveness nerfed: 60% -> 40%"
+        ],
+        "aphelios": [
+          "Base AD buffed: 60 -> 65",
+          "3-star damage ceiling buffed toward 8,000"
+        ],
+        "dr_mundo": [
+          "Armor & Magic Resist buffed: 60 -> 65",
+          "Upfront heal buffed: 30% -> 40%",
+          "Max HP healing ratio buffed: 10% -> 12%",
+          "Flat AP heal buffed: 425/475 -> 450/550"
+        ],
+        "nunu_willump": [
+          "Casts required to trigger Disco reduced: 6 -> 5"
+        ],
+        "smeech": [
+          "Single-target damage and armor buffed"
+        ]
+      },
+      "items": {
+        "adaptive_helm": [
+          "Resist bonus buffed: 30 -> 35 (Radiant: 80 -> 85)"
+        ],
+        "dragons_claw": [
+          "Max HP regeneration ratio buffed: 6% -> 9%"
+        ],
+        "nashors_tooth": [
+          "Attack Speed buffed: 10% -> 15%"
+        ],
+        "steadfast_heart": [
+          "Health buffed: 250 -> 300"
+        ]
+      }
+    }
+  }
+}

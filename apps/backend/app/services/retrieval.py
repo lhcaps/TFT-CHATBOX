@@ -20,114 +20,107 @@ _MIGRATION_SQL = """
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM pg_columns
-        WHERE tablename = 'document_chunks' AND attname = 'entity_type'
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'chunks'
+          AND column_name = 'entity_type'
     ) THEN
-        ALTER TABLE document_chunks
-        ADD COLUMN entity_type text
+        ALTER TABLE chunks
+        ADD COLUMN entity_type TEXT
         GENERATED ALWAYS AS (metadata->>'entity_type') STORED;
     END IF;
 END
 $$;
 
 -- Create index for fast entity type filtering (RAG2-01)
-CREATE INDEX IF NOT EXISTS idx_chunks_entity_type ON document_chunks(entity_type);
+CREATE INDEX IF NOT EXISTS idx_chunks_entity_type ON chunks (entity_type);
 
--- Create or replace enhanced hybrid search with entity_filter support (RAG2-01)
+-- Ensure fts generated column and index exist
+ALTER TABLE chunks
+    ADD COLUMN IF NOT EXISTS fts tsvector
+    GENERATED ALWAYS AS (to_tsvector('english', content)) STORED;
+
+CREATE INDEX IF NOT EXISTS chunks_content_fts_idx ON chunks USING gin (fts);
+
+-- Drop legacy 4-arg overload so resolution is unambiguous
+DROP FUNCTION IF EXISTS hybrid_search_chunks_by_patch(vector, text, int, text);
+
+-- Official Supabase pgvector RRF pattern: full_text CTE + semantic CTE + FULL OUTER JOIN
 CREATE OR REPLACE FUNCTION hybrid_search_chunks_by_patch(
-    query_embedding vector(1024),
-    query_text text,
-    top_k int,
-    patch_filter text DEFAULT NULL,
-    entity_filter text DEFAULT NULL
-) RETURNS TABLE(id uuid, content text, source text, metadata jsonb, similarity float) AS $$
-DECLARE
-    semantic_rank int;
-    fulltext_rank int;
-BEGIN
-    -- Semantic search: cosine similarity ranking
-    WITH semantic AS (
-        SELECT
-            id,
-            content,
-            source,
-            metadata,
-            1 - (embedding <=> query_embedding) AS similarity,
-            ROW_NUMBER() OVER (ORDER BY 1 - (embedding <=> query_embedding)) AS rn
-        FROM document_chunks
-        WHERE (patch_filter IS NULL OR (metadata->>'patch') = patch_filter)
-          AND (entity_filter IS NULL OR (metadata->>'entity_type') = entity_filter)
-    )
-    SELECT rn INTO semantic_rank FROM semantic WHERE id = (SELECT id FROM semantic LIMIT 1);
-
-    -- Full-text search: ts_rank ranking
-    WITH full_text AS (
-        SELECT
-            id,
-            content,
-            source,
-            metadata,
-            ts_rank(to_tsvector('english', content), plainto_tsquery('english', query_text)) AS rank,
-            ROW_NUMBER() OVER (ORDER BY ts_rank(to_tsvector('english', content), plainto_tsquery('english', query_text)) DESC) AS rn
-        FROM document_chunks
-        WHERE (patch_filter IS NULL OR (metadata->>'patch') = patch_filter)
-          AND (entity_filter IS NULL OR (metadata->>'entity_type') = entity_filter)
-          AND to_tsvector('english', content) @@ plainto_tsquery('english', query_text)
-    )
-    SELECT rn INTO fulltext_rank FROM full_text WHERE id = (SELECT id FROM full_text LIMIT 1);
-
-    -- Return hybrid results with RRF fusion
-    RETURN QUERY
-    WITH hybrid AS (
-        SELECT
-            s.id,
-            s.content,
-            s.source,
-            s.metadata,
-            (
-                COALESCE(
-                    1.0 / (COALESCE(semantic_rank, 10000) + 2),
-                    0
-                ) +
-                COALESCE(
-                    1.0 / (COALESCE(fulltext_rank, 10000) + 2),
-                    0
-                )
-            ) AS score
-        FROM (
-            SELECT id, content, source, metadata,
-                ROW_NUMBER() OVER (ORDER BY 1 - (embedding <=> query_embedding)) AS rn
-            FROM document_chunks
-            WHERE (patch_filter IS NULL OR (metadata->>'patch') = patch_filter)
-              AND (entity_filter IS NULL OR (metadata->>'entity_type') = entity_filter)
-        ) s
-        LEFT JOIN LATERAL (
-            SELECT rn FROM (
-                SELECT id,
-                    ROW_NUMBER() OVER (ORDER BY ts_rank(to_tsvector('english', content), plainto_tsquery('english', query_text)) DESC) AS rn
-                FROM document_chunks
-                WHERE (patch_filter IS NULL OR (metadata->>'patch') = patch_filter)
-                  AND (entity_filter IS NULL OR (metadata->>'entity_type') = entity_filter)
-                  AND to_tsvector('english', content) @@ plainto_tsquery('english', query_text)
-            ) ft
-            WHERE ft.id = s.id
-        ) ft ON true
-        ORDER BY score DESC
-        LIMIT top_k
-    )
-    SELECT h.id, h.content, h.source, h.metadata, h.score
-    FROM hybrid h;
-END;
-$$ LANGUAGE plpgsql;
+    query_embedding VECTOR(1024),
+    query_text TEXT,
+    top_k INT DEFAULT 6,
+    patch_filter TEXT DEFAULT NULL,
+    entity_filter TEXT DEFAULT NULL,
+    full_text_weight FLOAT DEFAULT 1.0,
+    semantic_weight FLOAT DEFAULT 1.5,
+    rrf_k INT DEFAULT 50
+)
+RETURNS TABLE (
+    id INT,
+    content TEXT,
+    source VARCHAR(255),
+    metadata JSONB,
+    similarity FLOAT
+)
+LANGUAGE sql
+STABLE
+AS $$
+WITH full_text AS (
+    SELECT
+        c.id,
+        ROW_NUMBER() OVER (
+            ORDER BY ts_rank_cd(c.fts, websearch_to_tsquery('english', query_text)) DESC
+        ) AS rank_ix
+    FROM chunks c
+    WHERE c.fts @@ websearch_to_tsquery('english', query_text)
+      AND (patch_filter IS NULL OR c.metadata->>'patch' = patch_filter)
+      AND (entity_filter IS NULL OR c.entity_type = entity_filter)
+    LIMIT LEAST(GREATEST(top_k, 1), 50) * 2
+),
+semantic AS (
+    SELECT
+        c.id,
+        ROW_NUMBER() OVER (
+            ORDER BY c.embedding <=> query_embedding ASC
+        ) AS rank_ix
+    FROM chunks c
+    WHERE c.embedding IS NOT NULL
+      AND (patch_filter IS NULL OR c.metadata->>'patch' = patch_filter)
+      AND (entity_filter IS NULL OR c.entity_type = entity_filter)
+    LIMIT LEAST(GREATEST(top_k, 1), 50) * 2
+)
+SELECT
+    c.id,
+    c.content,
+    c.source,
+    c.metadata,
+    (
+        COALESCE(1.0 / (rrf_k + ft.rank_ix), 0.0) * full_text_weight +
+        COALESCE(1.0 / (rrf_k + sem.rank_ix), 0.0) * semantic_weight
+    )::FLOAT AS similarity
+FROM full_text ft
+FULL OUTER JOIN semantic sem ON ft.id = sem.id
+JOIN chunks c ON c.id = COALESCE(ft.id, sem.id)
+ORDER BY similarity DESC
+LIMIT LEAST(GREATEST(top_k, 1), 50);
+$$;
 """
+
+_schema_ensured = False
 
 
 async def _ensure_schema(pool) -> None:
-    """Run schema migrations idempotently at startup."""
+    """Run schema migrations idempotently at most once per process."""
+    global _schema_ensured
+    if _schema_ensured:
+        return
     try:
         async with pool.acquire() as conn:
             await conn.execute(_MIGRATION_SQL)
-        logger.info("RAG2-01 schema migration: entity_type column + hybrid_search_chunks_by_patch(v5) applied")
+        _schema_ensured = True
+        logger.info("RAG2-01 schema migration: entity_type column + hybrid_search_chunks_by_patch(RRF) applied")
     except Exception as e:
         logger.warning(f"RAG2-01 schema migration: {e}")
 

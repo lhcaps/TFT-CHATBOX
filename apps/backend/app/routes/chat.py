@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import AsyncIterable
 
 import httpx
@@ -15,8 +16,22 @@ from app.prompts import get_system_prompt
 from app.repositories.message import MessageRepository
 from app.services.router import RoutedQuery
 
-
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+def _format_citations(chunks: list[dict]) -> list[dict]:
+    """Convert retrieved chunk dicts into frontend Citation payloads."""
+    return [
+        {
+            "id": str(chunk["id"]),
+            "source": chunk["source"],
+            "heading": chunk.get("metadata", {}).get("heading_path", ""),
+            "text": chunk["content"],
+            "score": float(chunk.get("score", 0.0)),
+        }
+        for chunk in chunks
+    ]
 
 
 async def build_messages(
@@ -25,31 +40,33 @@ async def build_messages(
     mode: str,
     patch: str | None = None,
     top_k: int | None = None,
-    router_result: RoutedQuery | None = None,  # RoutedQuery dataclass from QueryRouter
-    entity_filter: str | None = None,  # RAG2-01
+    router_result: RoutedQuery | None = None,
+    entity_filter: str | None = None,
+    retrieved_chunks: list[dict] | None = None,
 ) -> list[dict]:
-    """Build the messages array for Ollama: system + recent history + optional RAG context."""
+    """Build the messages array for Ollama: system + recent history + optional RAG & graph context."""
     pool = await get_pool()
     repo = MessageRepository(pool)
 
-    # Get recent non-system messages (per D-01 to D-03)
     recent = await repo.get_recent(session_id, settings.chat_history_window)
 
-    messages: list[dict] = []
+    messages: list[dict] = [{"role": "system", "content": get_system_prompt(mode)}]
 
-    # Add system prompt (not counted in window — per D-02)
-    system_prompt = get_system_prompt(mode)
-    messages.append({"role": "system", "content": system_prompt})
-
-    # Add conversation history (oldest first)
     for msg in recent:
         messages.append({"role": msg["role"], "content": msg["content"]})
 
-    # Inject RAG context for rag/coach modes
-    effective_top_k = top_k if top_k is not None else settings.rag_top_k
+    # Inject pre-retrieved RAG context (or retrieve once if caller omitted retrieved_chunks)
     if mode in ("rag", "coach"):
-        from app.services.retrieval import retrieve_chunks
-        chunks = await retrieve_chunks(user_message, top_k=effective_top_k, patch=patch, entity_filter=entity_filter)
+        chunks = retrieved_chunks
+        if chunks is None:
+            from app.services.retrieval import retrieve_chunks
+            effective_top_k = top_k if top_k is not None else settings.rag_top_k
+            chunks = await retrieve_chunks(
+                user_message,
+                top_k=effective_top_k,
+                patch=patch,
+                entity_filter=entity_filter,
+            )
         if chunks:
             context_lines = ["---CONTEXT---"]
             for i, chunk in enumerate(chunks, 1):
@@ -57,33 +74,37 @@ async def build_messages(
                 source = chunk.get("source", "unknown")
                 heading_str = f" > {heading}" if heading else ""
                 context_lines.append(f"[{i}] From: {source}{heading_str}")
-                context_lines.append(chunk["content"][:500])  # truncate for prompt safety
+                context_lines.append(chunk["content"][:500])
                 context_lines.append("")
             context_lines.append("---CONTEXT---")
-            context_block = "\n".join(context_lines)
-            messages.append({"role": "user", "content": context_block})
+            messages.append({"role": "user", "content": "\n".join(context_lines)})
 
-    # Inject graph context if available (from QueryRouter)
+    # Inject exact verified graph stats & mechanics BEFORE RAG chunks to prevent hallucination
     if router_result and router_result.graph_data:
-        graph_data = router_result.graph_data
-        if graph_data.get("neighbors"):
-            graph_lines = ["---KNOWLEDGE GRAPH---"]
-            entity = graph_data.get("entity", "Entity")
-            graph_lines.append(f"Related data for: {entity}")
-            for neighbor in graph_data["neighbors"][:5]:
+        exact_ctx = router_result.graph_data.get("exact_context")
+        if exact_ctx:
+            messages.append({
+                "role": "system",
+                "content": (
+                    "---EXACT VERIFIED DATA (SET 19 · PATCH 19.2b)---\n"
+                    f"{exact_ctx}\n"
+                    "---END VERIFIED DATA---"
+                ),
+            })
+        neighbors = router_result.graph_data.get("neighbors") or []
+        if neighbors and not exact_ctx:
+            entity = router_result.graph_data.get("entity", "Entity")
+            graph_lines = ["---KNOWLEDGE GRAPH---", f"Related data for: {entity}"]
+            for neighbor in neighbors[:5]:
                 edge = neighbor.get("edge", "")
                 node = neighbor.get("node", "")
                 count = neighbor.get("count")
                 count_str = f" ({count})" if count else ""
                 graph_lines.append(f"  - {node}{count_str} [{edge}]")
             graph_lines.append("---END GRAPH---")
-            graph_block = "\n".join(graph_lines)
-            # Insert before user message (last message in list)
-            messages.insert(len(messages) - 1, {"role": "system", "content": graph_block})
+            messages.append({"role": "system", "content": "\n".join(graph_lines)})
 
-    # Add current user message
     messages.append({"role": "user", "content": user_message})
-
     return messages
 
 
@@ -94,37 +115,50 @@ async def stream_ollama_tokens(
     user_message: str = "",
     patch: str | None = None,
     top_k: int | None = None,
-    entity_filter: str | None = None,  # RAG2-01
+    entity_filter: str | None = None,
+    retrieved_chunks: list[dict] | None = None,
 ) -> AsyncIterable[str]:
     """Stream tokens from Ollama as structured SSE events.
 
-    Emits citation events for rag/coach modes before the first token.
+    Emits citation_start before tokens, citation_progress on inline citation match,
+    citation_end BEFORE done so clients always receive full citation payloads.
     """
     full_text = ""
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-    effective_top_k = top_k if top_k is not None else settings.rag_top_k
+    done_reason = "stop"
+    streaming_citations: dict[str, dict] = {}
 
-    # Track citations for streaming reveal (RAG2-03)
-    streaming_citations: dict = {}
+    if mode in ("rag", "coach") and (retrieved_chunks is not None or user_message):
+        chunks = retrieved_chunks
+        if chunks is None:
+            from app.services.retrieval import retrieve_chunks
+            effective_top_k = top_k if top_k is not None else settings.rag_top_k
+            chunks = await retrieve_chunks(
+                user_message,
+                top_k=effective_top_k,
+                patch=patch,
+                entity_filter=entity_filter,
+            )
 
-    # Emit citation_start events BEFORE streaming begins (rag/coach modes only)
-    if mode in ("rag", "coach") and user_message:
-        from app.services.retrieval import retrieve_chunks
-        chunks = await retrieve_chunks(user_message, top_k=effective_top_k, patch=patch, entity_filter=entity_filter)
-
-        # Initialize tracking dict with citation metadata (no content yet)
-        for chunk in chunks:
+        for idx, chunk in enumerate(chunks, 1):
             citation_id = str(chunk["id"])
+            heading = chunk.get("metadata", {}).get("heading_path", "")
             streaming_citations[citation_id] = {
                 "id": citation_id,
+                "idx": idx,
                 "source": chunk["source"],
-                "heading": chunk.get("metadata", {}).get("heading_path", ""),
-                "content": chunk["content"],  # Store full content for progressive reveal
-                "score": chunk["score"],
+                "heading": heading,
+                "content": chunk["content"],
+                "score": float(chunk.get("score", 0.0)),
                 "revealed": False,
             }
-            # citation_start: metadata only, no content
-            cit_payload = {"citation": {"id": citation_id, "source": chunk["source"], "heading": chunk.get("metadata", {}).get("heading_path", "")}}
+            cit_payload = {
+                "citation": {
+                    "id": citation_id,
+                    "source": chunk["source"],
+                    "heading": heading,
+                }
+            }
             yield f"event: citation_start\ndata: {json.dumps(cit_payload)}\n\n"
 
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -149,39 +183,45 @@ async def stream_ollama_tokens(
                     continue
                 try:
                     chunk = json.loads(line)
-                    content = chunk.get("message", {}).get("content", "")
-                    if content:
-                        full_text += content
-                        # Progressive citation reveal: if a citation marker appears in the token stream,
-                        # reveal that citation's content progressively (RAG2-03)
-                        for citation_id, cit in list(streaming_citations.items()):
-                            if not cit["revealed"] and citation_id in full_text:
-                                # Reveal first 100 chars as preview
-                                preview = cit["content"][:100]
-                                progress_payload = {"citation": {"id": citation_id, "text_preview": preview}}
-                                yield f"event: citation_progress\ndata: {json.dumps(progress_payload)}\n\n"
-                                cit["revealed"] = True
-                                break
-                        # Per D-04: token event format
-                        yield f"event: token\ndata: {json.dumps({'token': content})}\n\n"
-
-                    # Capture usage stats from done chunk (per D-06, D-07)
-                    if chunk.get("done"):
-                        usage["completion_tokens"] = chunk.get("eval_count", 0)
-                        usage["prompt_tokens"] = chunk.get("prompt_eval_count", 0)
-                        usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
-                        done_reason = chunk.get("done_reason", "stop")
-                        # Per D-05: done event format
-                        yield f"event: done\ndata: {json.dumps({'done': True, 'done_reason': done_reason, 'usage': usage})}\n\n"
                 except json.JSONDecodeError:
                     continue
 
-    # Emit citation_end events for all citations (RAG2-03)
-    for citation_id, cit in streaming_citations.items():
-        end_payload = {"citation": {"id": citation_id, "text": cit["content"], "score": cit["score"], "source": cit["source"], "heading": cit["heading"]}}
-        yield f"event: citation_end\ndata: {json.dumps(end_payload)}\n\n"
+                content = chunk.get("message", {}).get("content", "")
+                if content:
+                    full_text += content
+                    for citation_id, cit in list(streaming_citations.items()):
+                        if not cit["revealed"] and (f"[{cit['idx']}]" in full_text or citation_id in full_text):
+                            progress_payload = {
+                                "citation": {
+                                    "id": citation_id,
+                                    "text_preview": cit["content"][:100],
+                                }
+                            }
+                            yield f"event: citation_progress\ndata: {json.dumps(progress_payload)}\n\n"
+                            cit["revealed"] = True
+                    yield f"event: token\ndata: {json.dumps({'token': content})}\n\n"
 
-    # Persist the assistant message (after stream completes)
+                if chunk.get("done"):
+                    usage["completion_tokens"] = chunk.get("eval_count", 0)
+                    usage["prompt_tokens"] = chunk.get("prompt_eval_count", 0)
+                    usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
+                    done_reason = chunk.get("done_reason", "stop")
+
+    # Emit citation_end BEFORE event: done so clients retain full citation payloads
+    final_citations = []
+    for citation_id, cit in streaming_citations.items():
+        end_cit = {
+            "id": citation_id,
+            "text": cit["content"],
+            "score": cit["score"],
+            "source": cit["source"],
+            "heading": cit["heading"],
+        }
+        final_citations.append(end_cit)
+        yield f"event: citation_end\ndata: {json.dumps({'citation': end_cit})}\n\n"
+
+    yield f"event: done\ndata: {json.dumps({'done': True, 'done_reason': done_reason, 'usage': usage})}\n\n"
+
     try:
         pool = await get_pool()
         repo = MessageRepository(pool)
@@ -189,15 +229,16 @@ async def stream_ollama_tokens(
             session_id=session_id,
             role="assistant",
             content=full_text,
-            metadata={"usage": usage},
+            metadata={"usage": usage, "citations": final_citations},
         )
     except Exception:
-        pass  # Don't fail the stream if DB write fails
+        logger.debug("Failed to persist assistant message", exc_info=True)
 
 
 async def chat_non_streaming(
     messages: list[dict],
     session_id: str,
+    retrieved_chunks: list[dict] | None = None,
 ) -> dict:
     """Get complete response from Ollama (non-streaming mode)."""
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -222,71 +263,73 @@ async def chat_non_streaming(
             "completion_tokens": data.get("eval_count", 0),
             "total_tokens": data.get("prompt_eval_count", 0) + data.get("eval_count", 0),
         }
+        citations = _format_citations(retrieved_chunks or [])
 
-        # Persist assistant message
         pool = await get_pool()
         repo = MessageRepository(pool)
         await repo.create(
             session_id=session_id,
             role="assistant",
             content=full_text,
-            metadata={"usage": usage},
+            metadata={"usage": usage, "citations": citations},
         )
 
-        # Per D-10: non-streaming response format
         return {
             "text": full_text,
             "usage": usage,
             "done_reason": data.get("done_reason", "stop"),
-            "citations": [],
+            "citations": citations,
         }
 
 
 @router.post("", response_model=None)
 async def chat(request: ChatRequest) -> StreamingResponse | JSONResponse:
-    """
-    Chat endpoint with streaming and non-streaming modes.
-
-    - stream=true: SSE with token/done/usage events (citation events for rag/coach)
-    - stream=false: JSON with text/usage/done_reason/citations
-
-    Per D-09: Single endpoint with stream parameter (default True).
-    """
-    import logging
-    logger = logging.getLogger(__name__)
-
+    """Chat endpoint with single-pass RAG retrieval and streaming/non-streaming support."""
     if request.session_id is None:
         raise HTTPException(status_code=400, detail="session_id is required")
 
+    effective_top_k = request.top_k if request.top_k is not None else settings.rag_top_k
     router_result = None
+    retrieved_chunks: list[dict] = []
+
     if request.mode in ("rag", "coach") and request.message:
         try:
             from app.services.router import QueryRouter
-            router = QueryRouter()
-            router_result = await router.route(request.message, top_k=request.top_k)
+            q_router = QueryRouter()
+            # Graph lookup only; RAG retrieval happens exactly once right below
+            router_result = await q_router.route(request.message, top_k=effective_top_k, include_rag=False)
         except Exception as e:
             logger.warning(f"QueryRouter failed: {e}")
-            router_result = None
+
+        try:
+            from app.services.retrieval import retrieve_chunks
+            retrieved_chunks = await retrieve_chunks(
+                request.message,
+                mode=request.mode,
+                top_k=effective_top_k,
+                patch=request.patch,
+                entity_filter=request.entity_filter,
+            )
+        except Exception as e:
+            logger.warning(f"RAG retrieval failed, continuing without chunks: {e}")
 
     try:
-        # Build messages array with system prompt + history + optional RAG context + graph context
         messages = await build_messages(
             session_id=request.session_id,
             user_message=request.message,
             mode=request.mode,
             patch=request.patch,
-            top_k=request.top_k,
+            top_k=effective_top_k,
             router_result=router_result,
-            entity_filter=request.entity_filter,  # RAG2-01
+            entity_filter=request.entity_filter,
+            retrieved_chunks=retrieved_chunks,
         )
     except Exception as e:
         logger.exception("build_messages failed")
         raise HTTPException(status_code=500, detail=f"build_messages error: {e}") from e
 
-    # Persist the user message BEFORE streaming (so it appears in history)
     pool = await get_pool()
     msg_repo = MessageRepository(pool)
-    # Auto-create session if it doesn't exist (for smoke tests and external callers)
     from app.repositories.session import SessionRepository
     sess_repo = SessionRepository(pool)
     existing = await sess_repo.get(request.session_id)
@@ -306,16 +349,25 @@ async def chat(request: ChatRequest) -> StreamingResponse | JSONResponse:
     )
 
     if request.stream:
-        # Streaming mode: SSE with structured events
         return StreamingResponse(
-            stream_ollama_tokens(messages, request.session_id, request.mode, request.message, request.patch, request.top_k, request.entity_filter),  # RAG2-01
+            stream_ollama_tokens(
+                messages,
+                request.session_id,
+                request.mode,
+                request.message,
+                request.patch,
+                effective_top_k,
+                request.entity_filter,
+                retrieved_chunks=retrieved_chunks,
+            ),
             media_type="text/event-stream",
         )
-    else:
-        # Non-streaming mode: return complete JSON
-        try:
-            result = await chat_non_streaming(messages, request.session_id)
-            return JSONResponse(content=result)
-        except Exception as e:
-            logger.exception("chat_non_streaming failed")
-            raise HTTPException(status_code=500, detail=f"chat_non_streaming error: {e}") from e
+
+    try:
+        result = await chat_non_streaming(messages, request.session_id, retrieved_chunks=retrieved_chunks)
+        return JSONResponse(content=result)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("chat_non_streaming failed")
+        raise HTTPException(status_code=500, detail=f"chat_non_streaming error: {e}") from e

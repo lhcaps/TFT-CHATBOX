@@ -60,6 +60,24 @@ export interface SSEEvent {
 /** Entity types that can appear as inline cards */
 export type EntityType = 'champion' | 'item' | 'trait' | 'augment';
 
+/** Champion base stats from CommunityDragon */
+export interface ChampionStats {
+  hp?: number | null;
+  ad?: number;
+  as?: number;
+  armor?: number;
+  mr?: number;
+  mana?: string;
+  range?: number;
+}
+
+/** Set 19 Champion Unlock requirement */
+export interface ChampionUnlock {
+  reqLevel?: number | null;
+  category?: string;
+  quest: string;
+}
+
 /** Champion entity marker */
 export interface ChampionEntity {
   type: 'champion';
@@ -68,6 +86,8 @@ export interface ChampionEntity {
   traits: Array<{ name: string; count: number }>;
   ability: string;
   role: 'carry' | 'tank' | 'support' | 'flex';
+  stats?: ChampionStats;
+  unlock?: ChampionUnlock;
 }
 
 /** Item entity marker */

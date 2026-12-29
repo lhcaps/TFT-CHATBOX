@@ -1,93 +1,73 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowRight, X } from 'lucide-react';
 import { getSuggestions } from '../api/chat';
 import type { Suggestion } from '../api/types';
-import { X } from 'lucide-react';
+import { useFeatureFlag } from '../lib/featureFlags';
+import { getDemoSuggestions } from '../demo/demoData';
 
 interface SuggestionChipsProps {
   lastMessage: string;
   onSelect: (text: string) => void;
 }
 
-const TYPE_COLORS: Record<string, string> = {
-  champion: 'border-blue-500/30 text-blue-300 bg-blue-900/20 hover:bg-blue-800/40',
-  item: 'border-red-500/30 text-red-300 bg-red-900/20 hover:bg-red-800/40',
-  trait: 'border-purple-500/30 text-purple-300 bg-purple-900/20 hover:bg-purple-800/40',
-  augment: 'border-yellow-500/30 text-yellow-300 bg-yellow-900/20 hover:bg-yellow-800/40',
-  general: 'border-gray-500/30 text-gray-300 bg-gray-800/40 hover:bg-gray-700/50',
-};
-
 export function SuggestionChips({ lastMessage, onSelect }: SuggestionChipsProps) {
+  const demoMode = useFeatureFlag('demo_mode');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [dismissed, setDismissed] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [dismissedFor, setDismissedFor] = useState<string>('');
 
   useEffect(() => {
-    if (!lastMessage || dismissed) return;
-
-    let cancelled = false;
-
-    async function load() {
-      const result = await getSuggestions(lastMessage, 3);
-      if (!cancelled) {
-        setSuggestions(result);
-        setVisible(true);
-      }
+    if (!lastMessage) {
+      setSuggestions([]);
+      return;
     }
 
-    load();
+    if (demoMode) {
+      setSuggestions(getDemoSuggestions(lastMessage));
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const result = await getSuggestions(lastMessage, 3);
+      if (!cancelled) setSuggestions(result);
+    })();
     return () => {
       cancelled = true;
     };
-  }, [lastMessage, dismissed]);
+  }, [lastMessage, demoMode]);
 
-  const handleDismiss = () => {
-    setDismissed(true);
-    setVisible(false);
-  };
-
-  if (!lastMessage || dismissed) return null;
+  if (!lastMessage || suggestions.length === 0 || dismissedFor === lastMessage) {
+    return null;
+  }
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.2 }}
-          className="sticky top-0 z-20 bg-gray-900/95 backdrop-blur-sm border-b border-gray-800 px-4 py-2"
-        >
-          <div className="flex items-center gap-2 max-w-4xl mx-auto">
-            <span className="text-xs text-gray-500 shrink-0">Try:</span>
-            <div className="flex flex-wrap gap-2 flex-1">
-              {suggestions.map((s, i) => {
-                const colorClass = TYPE_COLORS[s.type] || TYPE_COLORS.general;
-                return (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      onSelect(s.text);
-                      handleDismiss();
-                    }}
-                    className={`text-sm px-3 py-1.5 rounded-full border transition-colors ${colorClass}`}
-                  >
-                    {s.text}
-                    <span className="ml-1.5 opacity-60">→</span>
-                  </button>
-                );
-              })}
-            </div>
+    <div className="shrink-0 border-t border-border bg-sidebar/70 px-3 sm:px-6 py-2">
+      <div className="flex items-center gap-2 max-w-3xl mx-auto">
+        <span className="hidden sm:inline text-[11px] font-mono uppercase tracking-wider text-ink-muted shrink-0">
+          Next
+        </span>
+        <div className="flex items-center gap-1.5 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {suggestions.map((s, i) => (
             <button
-              onClick={handleDismiss}
-              className="text-gray-500 hover:text-gray-300 transition-colors p-1 rounded"
-              aria-label="Dismiss suggestions"
+              key={i}
+              type="button"
+              onClick={() => onSelect(s.text)}
+              className="inline-flex items-center gap-1 text-xs whitespace-nowrap px-2.5 py-1 rounded-md border border-border bg-surface text-ink-secondary hover:bg-elevated hover:text-ink hover:border-border-strong active:scale-[0.97] transition-[transform,background-color,border-color,color] duration-150 shrink-0 cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <span>{s.text}</span>
+              <ArrowRight className="w-3 h-3 text-amber-accent" strokeWidth={1.75} />
             </button>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setDismissedFor(lastMessage)}
+          className="p-1 rounded text-ink-muted hover:text-ink hover:bg-elevated shrink-0 cursor-pointer"
+          aria-label="Dismiss suggestions"
+        >
+          <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
   );
 }

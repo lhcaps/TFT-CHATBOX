@@ -1,70 +1,69 @@
-export function EmptyState() {
+import { ArrowUpRight, BookOpen, Compass, MessageSquare } from 'lucide-react';
+import type { Mode } from '../api/types';
+import { STARTER_PROMPTS } from '../demo/demoData';
+
+interface EmptyStateProps {
+  mode?: Mode;
+  onSelectPrompt?: (prompt: string) => void;
+}
+
+const MODE_META: Record<Mode, { label: string; summary: string; Icon: typeof BookOpen }> = {
+  rag: {
+    label: 'RAG Knowledge Mode',
+    summary: 'Retrieves exact Set 19 stats, 32 Champion Unlocks, and Patch 19.2b deltas with clickable source citations.',
+    Icon: BookOpen,
+  },
+  coach: {
+    label: 'Coach Decision Mode',
+    summary: 'Frames primary lines, pivot fallbacks, and risk trade-offs without dictating a single move.',
+    Icon: Compass,
+  },
+  normal: {
+    label: 'Normal Chat Mode',
+    summary: 'Direct assistant conversation for general TFT questions and system walkthroughs.',
+    Icon: MessageSquare,
+  },
+};
+
+export function EmptyState({ mode = 'rag', onSelectPrompt }: EmptyStateProps) {
+  const meta = MODE_META[mode];
+  const Icon = meta.Icon;
+  const prompts = STARTER_PROMPTS[mode];
+
   return (
-    <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-4 py-16">
-      {/* Cosmic background glow */}
-      <div className="relative">
-        {/* Outer glow rings */}
-        <div className="absolute inset-0 -m-8 rounded-full bg-purple-500/5 blur-xl" />
-        <div className="absolute inset-0 -m-4 rounded-full bg-purple-500/10 blur-md" />
-
-        {/* Constellation SVG icon */}
-        <svg
-          className="w-16 h-16 text-purple-400 relative z-10"
-          viewBox="0 0 64 64"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          {/* Stars */}
-          <circle cx="12" cy="12" r="2" fill="currentColor" className="animate-pulse" style={{ animationDelay: '0ms' }} />
-          <circle cx="32" cy="8" r="1.5" fill="currentColor" className="animate-pulse" style={{ animationDelay: '200ms' }} />
-          <circle cx="52" cy="16" r="2" fill="currentColor" className="animate-pulse" style={{ animationDelay: '400ms' }} />
-          <circle cx="20" cy="32" r="1" fill="currentColor" className="animate-pulse" style={{ animationDelay: '100ms' }} />
-          <circle cx="44" cy="28" r="1.5" fill="currentColor" className="animate-pulse" style={{ animationDelay: '300ms' }} />
-          <circle cx="8" cy="48" r="1.5" fill="currentColor" className="animate-pulse" style={{ animationDelay: '500ms' }} />
-          <circle cx="28" cy="44" r="2" fill="currentColor" className="animate-pulse" style={{ animationDelay: '150ms' }} />
-          <circle cx="48" cy="52" r="1" fill="currentColor" className="animate-pulse" style={{ animationDelay: '350ms' }} />
-          <circle cx="56" cy="36" r="1.5" fill="currentColor" className="animate-pulse" style={{ animationDelay: '250ms' }} />
-
-          {/* Constellation lines */}
-          <line x1="12" y1="12" x2="32" y2="8" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.4" />
-          <line x1="32" y1="8" x2="52" y2="16" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.4" />
-          <line x1="12" y1="12" x2="20" y2="32" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-          <line x1="52" y1="16" x2="44" y2="28" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-          <line x1="20" y1="32" x2="44" y2="28" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-          <line x1="20" y1="32" x2="28" y2="44" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-          <line x1="44" y1="28" x2="56" y2="36" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.2" />
-          <line x1="28" y1="44" x2="48" y2="52" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-          <line x1="8" y1="48" x2="28" y2="44" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.3" />
-
-          {/* Central "god" star — larger, brighter */}
-          <circle cx="32" cy="32" r="3" fill="currentColor" className="animate-pulse" style={{ animationDelay: '600ms' }} />
-          <circle cx="32" cy="32" r="6" stroke="currentColor" strokeWidth="0.5" strokeOpacity="0.2" className="animate-ping" style={{ animationDuration: '3s' }} />
-        </svg>
+    <div className="max-w-2xl mx-auto py-8 sm:py-14 px-2 sm:px-4">
+      <div className="flex items-center gap-2 text-xs font-mono text-amber-accent uppercase tracking-wider mb-3">
+        <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+        <span>{meta.label}</span>
       </div>
 
-      {/* Text */}
-      <div className="text-center space-y-2 max-w-sm">
-        <p className="text-sm text-gray-300 leading-relaxed">
-          Ask about TFT strategies, comps, augments, or patch notes.
-        </p>
-        <p className="text-xs text-gray-500">
-          Switch modes above to search notes or get coaching.
-        </p>
-      </div>
+      <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink mb-2">
+        Ask Hexline anything about Set 19.
+      </h2>
+      <p className="text-sm text-ink-secondary leading-relaxed max-w-[60ch] mb-6">
+        {meta.summary}
+      </p>
 
-      {/* Subtle mode hints */}
-      <div className="flex items-center gap-4 mt-2">
-        {[
-          { label: 'Normal', desc: 'Free chat' },
-          { label: 'RAG', desc: 'Search notes' },
-          { label: 'Coach', desc: 'Get advice' },
-        ].map((m) => (
-          <div key={m.label} className="flex items-center gap-1.5 text-xs text-gray-600">
-            <span className="text-purple-500/60">{m.label}</span>
-            <span>—</span>
-            <span>{m.desc}</span>
-          </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {prompts.map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            onClick={() => onSelectPrompt?.(prompt)}
+            className="group flex items-start justify-between gap-3 text-left rounded-lg border border-border bg-surface px-3.5 py-3 hover:bg-elevated hover:border-border-strong active:scale-[0.98] transition-[transform,background-color,border-color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-accent cursor-pointer"
+          >
+            <span className="text-sm text-ink leading-snug">{prompt}</span>
+            <ArrowUpRight
+              className="w-4 h-4 shrink-0 text-ink-muted group-hover:text-amber-accent mt-0.5 transition-colors duration-150"
+              strokeWidth={1.75}
+            />
+          </button>
         ))}
+      </div>
+
+      <div className="mt-6 pt-4 border-t border-border flex flex-wrap gap-x-6 gap-y-1.5 text-xs text-ink-muted">
+        <span>Data: Set 19 · Prismatic Tour · Patch 19.2b (94 units, 32 unlocks)</span>
+        <span>Unofficial companion: no overlay, no opponent scouting</span>
       </div>
     </div>
   );

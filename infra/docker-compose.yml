@@ -1,15 +1,30 @@
 # ============================================
-# TFT Local Copilot - Docker Compose
+# TFT Local Copilot - Docker Compose (Low-RAM Profile)
+# Runs cleanly inside D:\Docker with WSL2 memory=3GB cap
 # ============================================
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "2"
+
 services:
   backend:
     build:
       context: ../apps/backend
       dockerfile: Dockerfile
-    ports: []
+    ports:
+      - "8000:8000"
+    mem_limit: 512m
+    logging: *default-logging
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:54322/postgres
-      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@host.docker.internal:54322/postgres}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_CHAT_MODEL=${OLLAMA_CHAT_MODEL:-qwen3:4b}
+      - OLLAMA_EMBEDDING_MODEL=${OLLAMA_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+      - OLLAMA_EMBEDDING_DIMS=${OLLAMA_EMBEDDING_DIMS:-1024}
+      - OLLAMA_KEEP_ALIVE=${OLLAMA_KEEP_ALIVE:-5m}
+      - TFT_CACHE_DIR=/app/.cache/tft-copilot
       - API_SECRET_KEY=${API_SECRET_KEY:-}
     volumes:
       - ../apps/backend:/app
@@ -22,6 +37,11 @@ services:
       dockerfile: Dockerfile
     ports:
       - "3001:5173"
+    mem_limit: 256m
+    logging: *default-logging
+    environment:
+      - VITE_API_TARGET=http://backend:8000
+      - VITE_DEFAULT_MODE=${VITE_DEFAULT_MODE:-local}
     depends_on:
       - backend
 
@@ -29,6 +49,8 @@ services:
     image: n8nio/n8n:latest
     ports:
       - "5678:5678"
+    mem_limit: 512m
+    logging: *default-logging
     environment:
       - N8N_BASIC_AUTH_ACTIVE=true
       - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}

@@ -1,5 +1,3 @@
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 export interface CompTrait {
   name: string;
   count: number;
@@ -16,67 +14,41 @@ export interface CompCardProps {
   traits: CompTrait[];
 }
 
-// ─── Item Color Mapping ────────────────────────────────────────────────────────
-
 const AD_ITEMS = new Set([
   'Giant Slayer', 'Bloodthirster', 'Infinity Edge', 'Rageblade',
-  "Runaan's Hurricane", 'Deathblade', 'Hextech Gunblade', 'MortalReminder',
-  'Rapid Firecannon', 'Statikk Shiv', "Titan's Resolve", "Warmog's Thresher",
-  'Axiom Arc', 'Axiom Arc II', 'Axiom Arc III',
+  "Runaan's Hurricane", 'Deathblade', 'Hextech Gunblade', 'Mortal Reminder',
+  'Rapid Firecannon', "Titan's Resolve",
 ]);
 
 const AP_ITEMS = new Set([
-  'Qujin', 'Qujin II', 'Qujin III', "Rabadon's Deathcap", "Rabadon's Deathcap II",
-  'Morellonomicon', 'Morellonomicon II', "Luden's Tempest", "Luden's Tempest II",
-  'Statikk Shiv', 'Jeweled Gauntlet', 'Jeweled Gauntlet II',
-  'Arcane Comet', 'Dawnbringer Spire',
+  "Rabadon's Deathcap", 'Morellonomicon', "Luden's Tempest",
+  'Statikk Shiv', 'Jeweled Gauntlet', 'Adaptive Helm',
 ]);
 
 const TANK_ITEMS = new Set([
-  "Warmog's Armor", 'Bramble Vest', 'Bramble Vest II', "Gargoyle Stoneplate",
-  "Gargoyle Stoneplate II", "Dragon's Claw", 'Adaptive Helm', 'Steadfast Heart',
-  'Thornmail', 'Thornmail II', "Randuin's Omen",
-  'Electrocharge Spire',
+  "Warmog's Armor", 'Bramble Vest', 'Gargoyle Stoneplate',
+  "Dragon's Claw", 'Steadfast Heart',
 ]);
 
-const SUPPORT_ITEMS = new Set([
-  'Redemption', "Zeke's Herald", "Zeke's Herald II", 'Locket of the Iron Solari',
-  'Locket II', 'Shroud of Stillness', 'Shroud II', 'Crowstorm Cape',
-  'En Garde', 'En Garde II', 'Bloodthirster II',
-]);
-
-function getItemColor(item: string): { border: string; bg: string; label: string } {
-  const name = item.replace(/\[|\]/g, '').trim();
+function getItemTag(raw: string): { label: string; cls: string } {
+  const name = raw.replace(/\[|\]/g, '').trim();
   if (AD_ITEMS.has(name)) {
-    return { border: 'rgba(239, 68, 68, 0.5)', bg: 'rgba(239, 68, 68, 0.1)', label: 'AD' };
+    return { label: 'AD', cls: 'border-[oklch(0.62_0.14_25/0.4)] bg-[oklch(0.62_0.14_25/0.12)] text-[oklch(0.8_0.1_25)]' };
   }
   if (AP_ITEMS.has(name)) {
-    return { border: 'rgba(59, 130, 246, 0.5)', bg: 'rgba(59, 130, 246, 0.1)', label: 'AP' };
+    return { label: 'AP', cls: 'border-[oklch(0.62_0.11_240/0.4)] bg-[oklch(0.62_0.11_240/0.12)] text-[oklch(0.8_0.08_240)]' };
   }
   if (TANK_ITEMS.has(name)) {
-    return { border: 'rgba(34, 197, 94, 0.5)', bg: 'rgba(34, 197, 94, 0.1)', label: 'Tank' };
+    return { label: 'Tank', cls: 'border-[oklch(0.62_0.11_158/0.4)] bg-[oklch(0.62_0.11_158/0.12)] text-[oklch(0.8_0.09_158)]' };
   }
-  if (SUPPORT_ITEMS.has(name)) {
-    return { border: 'rgba(168, 85, 247, 0.5)', bg: 'rgba(168, 85, 247, 0.1)', label: 'Sup' };
-  }
-  return { border: 'rgba(156, 163, 175, 0.3)', bg: 'rgba(156, 163, 175, 0.08)', label: '' };
+  return { label: '', cls: 'border-border bg-canvas text-ink-secondary' };
 }
 
-const TIER_STYLES = {
-  S: { bg: 'bg-yellow-950/40', border: 'border-yellow-500/60', text: 'text-yellow-300', badge: 'text-yellow-400' },
-  A: { bg: 'bg-gray-800/60', border: 'border-gray-500/60', text: 'text-gray-300', badge: 'text-gray-300' },
-  B: { bg: 'bg-orange-950/30', border: 'border-orange-600/60', text: 'text-orange-300', badge: 'text-orange-400' },
+const TIER_STYLES: Record<'S' | 'A' | 'B', { badge: string; border: string }> = {
+  S: { badge: 'border-amber-border bg-amber-soft text-amber-accent', border: 'border-amber-border' },
+  A: { badge: 'border-border-strong bg-elevated text-ink', border: 'border-border' },
+  B: { badge: 'border-border bg-canvas text-ink-secondary', border: 'border-border' },
 };
-
-const ITEM_LABEL_COLORS: Record<string, string> = {
-  AD: '#fca5a5',
-  AP: '#93c5fd',
-  Tank: '#86efac',
-  Sup: '#d8b4fe',
-  '': '#9ca3af',
-};
-
-// ─── CompCard Component ───────────────────────────────────────────────────────
 
 export function CompCard({
   compName,
@@ -88,113 +60,76 @@ export function CompCard({
   units,
   traits,
 }: CompCardProps) {
-  const tierStyle = TIER_STYLES[tier] || TIER_STYLES.B;
-
-  const glowShadow =
-    tier === 'S'
-      ? '0 0 8px rgba(251,191,36,0.5)'
-      : tier === 'A'
-      ? '0 0 6px rgba(156,163,175,0.3)'
-      : '0 0 6px rgba(180,83,9,0.3)';
+  const tierStyle = TIER_STYLES[tier] ?? TIER_STYLES.B;
 
   return (
-    <div
-      className={`rounded-xl border overflow-hidden mb-3 max-w-[480px] ${tierStyle.bg} ${tierStyle.border}`}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-gray-700/40">
-        <span className="font-semibold text-sm flex-1 truncate mr-2 text-gray-100 overflow-hidden text-ellipsis whitespace-nowrap">
-          {compName}
-        </span>
-        <span
-          className="font-black text-sm px-2 py-0.5 rounded border text-shadow-lg"
-          style={{
-            color: tier === 'S' ? '#fbbf24' : tier === 'A' ? '#9ca3af' : '#b45309',
-            borderColor: tier === 'S' ? '#fbbf24' : tier === 'A' ? '#9ca3af' : '#b45309',
-            backgroundColor: 'rgba(0,0,0,0.4)',
-            boxShadow: glowShadow,
-          }}
-        >
-          {tier}
+    <div className={`my-2.5 max-w-[520px] rounded-lg border bg-surface overflow-hidden ${tierStyle.border}`}>
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-border bg-elevated/45">
+        <span className="font-semibold text-sm text-ink truncate">{compName}</span>
+        <span className={`font-mono font-semibold text-xs px-2 py-0.5 rounded border shrink-0 ${tierStyle.badge}`}>
+          Tier {tier}
         </span>
       </div>
 
-      {/* Stats Row */}
-      <div className="flex gap-3 px-3 py-1.5 border-b border-gray-700/40 bg-black/10 text-xs">
-        <span>
-          <span className="text-gray-500">Top4: </span>
-          <span className="text-gray-200 font-semibold">{top4Rate}%</span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-3.5 py-2 border-b border-border text-xs bg-canvas/35">
+        <span className="tabular-nums">
+          <span className="text-ink-muted">Top 4 </span>
+          <span className="font-mono font-medium text-ink">{top4Rate}%</span>
         </span>
-        <span>
-          <span className="text-gray-500">Avg: </span>
-          <span className="text-gray-200 font-semibold">{avgPlace}</span>
+        <span className="tabular-nums">
+          <span className="text-ink-muted">Avg </span>
+          <span className="font-mono font-medium text-ink">{avgPlace}</span>
         </span>
-      </div>
-
-      {/* Carry Row */}
-      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-gray-700/30">
-        <span className="text-xs text-gray-500">Carry:</span>
-        <span className="text-sm font-bold text-yellow-400">{carry}</span>
-      </div>
-
-      {/* Items Row */}
-      <div className="flex flex-wrap gap-1 p-1.5 border-b border-gray-700/30">
-        {items.map((item, i) => {
-          const clean = item.replace(/\[|\]/g, '').trim();
-          const color = getItemColor(item);
-          const label = color.label;
-          return (
-            <span
-              key={i}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-mono"
-              style={{
-                borderColor: color.border,
-                backgroundColor: color.bg,
-              }}
-            >
-              {clean}
-              {label && (
-                <span
-                  className="text-[10px] font-bold ml-0.5"
-                  style={{ color: ITEM_LABEL_COLORS[label] }}
-                >
-                  {label}
-                </span>
-              )}
-            </span>
-          );
-        })}
-      </div>
-
-      {/* Units Row */}
-      <div className="flex flex-wrap gap-1 p-1.5 border-b border-gray-700/30">
-        {units.map((unit, i) => (
-          <span
-            key={i}
-            className="text-xs text-gray-300 font-medium px-1 py-0.5 bg-white/5 rounded"
-          >
-            {unit}
+        {carry && (
+          <span>
+            <span className="text-ink-muted">Carry </span>
+            <span className="font-medium text-amber-accent">{carry}</span>
           </span>
-        ))}
+        )}
       </div>
 
-      {/* Traits Row */}
-      {traits.length > 0 && (
-        <div className="flex flex-wrap gap-1 p-1.5">
-          {traits.map((t, i) => (
-            <span
-              key={i}
-              className="text-[11px] font-semibold px-1 py-0.5 rounded bg-black/20 border"
-              style={{
-                borderColor: tier === 'S' ? 'rgba(251,191,36,0.2)' : tier === 'A' ? 'rgba(156,163,175,0.2)' : 'rgba(180,83,9,0.2)',
-                color: tier === 'S' ? '#fbbf24' : tier === 'A' ? '#9ca3af' : '#f97316',
-              }}
-            >
-              {t.name} {t.count}
-            </span>
-          ))}
-        </div>
-      )}
+      <div className="px-3.5 py-2.5 space-y-2 text-xs">
+        {items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-ink-muted w-12 shrink-0">Items</span>
+            {items.map((item, i) => {
+              const tag = getItemTag(item);
+              return (
+                <span
+                  key={i}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${tag.cls}`}
+                >
+                  <span>{item}</span>
+                  {tag.label && (
+                    <span className="font-mono text-[10px] opacity-75">{tag.label}</span>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        {units.length > 0 && (
+          <div className="flex items-start gap-1.5">
+            <span className="text-ink-muted w-12 shrink-0 pt-0.5">Core</span>
+            <span className="text-ink-secondary leading-relaxed">{units.join(', ')}</span>
+          </div>
+        )}
+
+        {traits.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-ink-muted w-12 shrink-0">Traits</span>
+            {traits.map((t, i) => (
+              <span
+                key={i}
+                className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-secondary"
+              >
+                {t.name} {t.count}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

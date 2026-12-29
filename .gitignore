@@ -4,9 +4,19 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.venv/
 venv/
 env/
 .env
+infra/.env
+
+# Local sandboxes, caches, portable tools & models
+.cache/
+.tmp/
+.tools/
+.models/
+_bmad/
+_bmad-output/
 
 # Node
 node_modules/
@@ -15,6 +25,7 @@ build/
 *.log
 
 # IDE
+.cursor/
 .vscode/
 .idea/
 *.swp
@@ -23,8 +34,10 @@ build/
 # Ollama (models stored separately)
 ~/.ollama/
 
-# Supabase (local data)
+# Supabase (local data & CLI scratch)
 .supabase/
+supabase/.temp/
+supabase/.branches/
 
 # OS
 .DS_Store

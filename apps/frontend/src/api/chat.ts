@@ -191,25 +191,44 @@ function extractEvents(buffer: string): { events: Event[]; remainder: string } {
 }
 
 function parseSSEPart(raw: string): Event | null {
-  // Extract the data: payload(s) from an SSE block
+  // Parse both `event:` name and `data:` JSON payload(s) per SSE spec
+  let eventName = '';
   const dataLines: string[] = [];
   for (const line of raw.split('\n')) {
     const trimmed = line.trim();
-    if (trimmed.startsWith('data: ')) {
-      dataLines.push(trimmed.slice(6));
+    if (trimmed.startsWith('event:')) {
+      eventName = trimmed.slice(6).trim();
+    } else if (trimmed.startsWith('data:')) {
+      dataLines.push(trimmed.slice(5).trimStart());
     }
   }
   if (dataLines.length === 0) return null;
 
-  // Join multi-line JSON
-  const jsonStr = dataLines.join('');
   let data: Record<string, unknown>;
   try {
-    data = JSON.parse(jsonStr);
+    data = JSON.parse(dataLines.join(''));
   } catch {
     return null;
   }
 
+  switch (eventName) {
+    case 'token':
+      return { type: 'token', token: String(data.token ?? '') };
+    case 'citation_start':
+      return { type: 'citation_start', citation: (data.citation as Record<string, unknown>) ?? {} };
+    case 'citation_progress':
+      return { type: 'citation_progress', citation: (data.citation as Record<string, unknown>) ?? {} };
+    case 'citation_end':
+      return { type: 'citation_end', citation: (data.citation as Record<string, unknown>) ?? {} };
+    case 'citation':
+      return { type: 'citation', citation: (data.citation as Record<string, unknown>) ?? {} };
+    case 'done':
+      return { type: 'done', usage: (data.usage as Record<string, number>) ?? {} };
+    case 'error':
+      return { type: 'error', message: String(data.error ?? 'Unknown error') };
+  }
+
+  // Fallback for unnamed SSE blocks
   if ('token' in data) return { type: 'token', token: String(data.token ?? '') };
   if ('citation_start' in data) return { type: 'citation_start', citation: (data.citation as Record<string, unknown>) ?? {} };
   if ('citation_progress' in data) return { type: 'citation_progress', citation: (data.citation as Record<string, unknown>) ?? {} };

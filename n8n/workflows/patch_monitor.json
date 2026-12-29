@@ -50,16 +50,15 @@
           "conditions": [
             {
               "id": "version-mismatch",
-              "leftValue": "={{ $json[0] }}",
-              "rightValue": "={{ $('Get Backend Cached Version').item.json.version }}",
+              "leftValue": "={{ $json[0].split('.').slice(0, 2).join('.') }}",
+              "rightValue": "={{ ($('Get Backend Cached Version').item.json.version || '').split('.').slice(0, 2).join('.') }}",
               "operator": {
                 "type": "notEquals",
                 "operation": "notEquals",
                 "nodeTypes": "string"
               }
             }
-          ],
-          "options": {}
+          ]
         },
         "options": {}
       },
@@ -106,15 +105,11 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
       "position": [1000, 200],
-      "onError": [
-        {
-          "index": 0
-        }
-      ]
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
-        "url": "={{ 'http://backend:8000/api/ingest/patch-notes?patch=' + $('Get Riot Version').item.json[0] }}",
+        "url": "={{ 'http://backend:8000/api/ingest/patch-notes?patch=' + $('Get Riot Version').item.json[0].split('.').slice(0, 2).join('.') }}",
         "method": "POST",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",

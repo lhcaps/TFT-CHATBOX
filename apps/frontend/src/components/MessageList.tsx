@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Message, EntityCard } from '../api/types';
+import type { Message, EntityCard, Mode } from '../api/types';
 import { CitationCard } from './CitationCard';
 import type { StreamingCitation } from '../api/chat';
 import { CitationModal } from './CitationModal';
@@ -16,136 +16,179 @@ interface MessageListProps {
   messages: Message[];
   isStreaming: boolean;
   streamingCitations?: Record<string, StreamingCitation>;
-  onCitationStart?: (citation: { id: string; source: string; heading: string }) => void;
-  onCitationProgress?: (citation: { id: string; text_preview: string }) => void;
-  onCitationEnd?: (citation: { id: string; text: string; score: number; source: string; heading: string }) => void;
+  mode?: Mode;
+  onSelectPrompt?: (prompt: string) => void;
 }
 
-export function MessageList({ messages, isStreaming, streamingCitations = {} }: MessageListProps) {
+export function MessageList({
+  messages,
+  isStreaming,
+  streamingCitations = {},
+  mode = 'rag',
+  onSelectPrompt,
+}: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const prevLenRef = useRef(messages.length);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isStreaming]);
+    if (isStreaming || messages.length > prevLenRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    prevLenRef.current = messages.length;
+  }, [messages.length, isStreaming]);
+
+  useEffect(() => {
+    if (!isStreaming && scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [mode, messages[0]?.content]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [selectedCitation, setSelectedCitation] = useState<{
-    id: string; source: string; heading: string; text: string; score: number;
+    id: string;
+    source: string;
+    heading: string;
+    text: string;
+    score: number;
   } | null>(null);
-  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'obsidian' | 'patch' | 'metatft'>('all');
+
+  const activeStreamingList = Object.values(streamingCitations);
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-4 p-6">
-      {messages.length === 0 && !isStreaming && <EmptyState />}
+    <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-5">
+      <div className="max-w-3xl mx-auto space-y-5">
+        {messages.length === 0 && !isStreaming && (
+          <EmptyState mode={mode} onSelectPrompt={onSelectPrompt} />
+        )}
 
-      {messages.map((msg, i) => (
-        <div
-          key={i}
-          className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} min-w-0`}
-        >
-          <div
-            className={`max-w-[70%] md:max-w-[90%] lg:max-w-[70%] rounded-2xl px-4 py-3 ${
-              msg.role === 'user'
-                ? 'bg-blue-600 text-white rounded-br-md'
-                : msg.role === 'assistant'
-                ? 'bg-gray-800 text-gray-100 rounded-bl-md'
-                : 'bg-gray-700 text-gray-300'
-            }`}
-          >
-            <div className="prose prose-invert prose-sm max-w-none">
-              <MessageContent content={msg.content} messageRole={msg.role} />
-            </div>
-            {msg.citations && msg.citations.length > 0 && (
-              <div className="mt-2 pt-2 border-t border-gray-700 overflow-x-auto">
-                <div className="text-xs text-gray-400 mb-2 font-medium">
-                  {msg.citations.length} source{msg.citations.length !== 1 ? 's' : ''}
-                </div>
+        {messages.map((msg, i) => {
+          const isUser = msg.role === 'user';
+          const isEmptyPlaceholder = msg.isStreaming && msg.content.length === 0;
 
-                {/* Source filter */}
-                <div className="flex gap-2 mb-2">
-                  {(['all', 'obsidian', 'patch', 'metatft'] as const).map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setSourceFilter(s)}
-                      className={`text-xs px-2 py-1 rounded ${
-                        sourceFilter === s
-                          ? 'bg-purple-600 text-white'
-                          : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
-                      }`}
-                    >
-                      {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                  ))}
-                </div>
+          return (
+            <div key={i} className={`flex ${isUser ? 'justify-end' : 'justify-start'} min-w-0`}>
+              <div
+                className={`min-w-0 ${
+                  isUser
+                    ? 'max-w-[88%] sm:max-w-[75%] rounded-xl rounded-br-sm border border-amber-border bg-amber-soft px-3.5 py-2.5 text-ink'
+                    : 'w-full max-w-[70ch] text-ink'
+                }`}
+              >
+                {!isUser && (
+                  <div className="flex items-center gap-2 mb-1.5 text-[11px] font-mono uppercase tracking-wider text-ink-muted">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-accent" />
+                    <span>Hexline</span>
+                    {msg.isStreaming && <span className="text-amber-accent">streaming</span>}
+                  </div>
+                )}
 
-                <div className="grid gap-2">
-                  {msg.citations
-                    .filter((c) => {
-                      if (sourceFilter === 'all') return true;
-                      const s = c.source.toLowerCase();
-                      if (sourceFilter === 'obsidian') return s.includes('obsidian') || (!s.includes('patch') && !s.includes('metatft'));
-                      if (sourceFilter === 'patch') return s.includes('patch');
-                      if (sourceFilter === 'metatft') return s.includes('metatft');
-                      return true;
-                    })
-                    .map((c) => (
-                      <CitationCard
-                        key={c.id}
-                        citation={c}
-                        onClick={() => setSelectedCitation(c)}
-                      />
-                    ))}
-                </div>
+                {isEmptyPlaceholder ? (
+                  <div className="space-y-2 py-1" aria-label="Generating response">
+                    <div className="h-3.5 w-3/4 rounded bg-elevated animate-pulse" />
+                    <div className="h-3.5 w-1/2 rounded bg-elevated/70 animate-pulse" />
+                  </div>
+                ) : (
+                  <div className="text-[14.5px] leading-relaxed">
+                    <MessageContent content={msg.content} messageRole={msg.role} />
+                  </div>
+                )}
+
+                {msg.citations && msg.citations.length > 0 && !msg.isStreaming && (
+                  <div className="mt-3 pt-3 border-t border-border">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-ink-muted tabular-nums">
+                        {msg.citations.length} source{msg.citations.length !== 1 ? 's' : ''}
+                      </span>
+
+                      <div className="flex items-center gap-1">
+                        {(['all', 'obsidian', 'patch', 'metatft'] as const).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => setSourceFilter(s)}
+                            className={`text-[11px] px-2 py-0.5 rounded border transition-colors duration-150 cursor-pointer ${
+                              sourceFilter === s
+                                ? 'border-amber-border bg-amber-soft text-amber-accent font-medium'
+                                : 'border-transparent text-ink-muted hover:text-ink hover:bg-surface'
+                            }`}
+                          >
+                            {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {msg.citations
+                        .filter((c) => {
+                          if (sourceFilter === 'all') return true;
+                          const s = c.source.toLowerCase();
+                          if (sourceFilter === 'obsidian') {
+                            return s.includes('obsidian') || (!s.includes('patch') && !s.includes('metatft'));
+                          }
+                          if (sourceFilter === 'patch') return s.includes('patch');
+                          return s.includes('metatft');
+                        })
+                        .map((c) => (
+                          <CitationCard
+                            key={c.id}
+                            citation={c}
+                            onClick={() => setSelectedCitation(c)}
+                          />
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        </div>
-      ))}
-
-      {isStreaming && (
-        <div className="flex justify-start">
-          <div className="bg-gray-800/80 border border-purple-500/20 rounded-2xl rounded-bl-md px-4 py-3">
-            <div className="flex gap-1">
-              <span className="w-2 h-2 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-              <span className="w-2 h-2 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-              <span className="w-2 h-2 bg-purple-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
             </div>
-          </div>
-        </div>
-      )}
+          );
+        })}
 
-      {/* Streaming citations (RAG2-03 progressive reveal) */}
-      {isStreaming && Object.keys(streamingCitations).length > 0 && (
-        <div className="flex justify-start pl-4">
-          <div className="max-w-[70%] rounded-2xl rounded-bl-md px-4 py-3 bg-gray-800/40 border border-gray-700/50">
-            <div className="text-xs text-gray-400 mb-2 font-medium">
-              {Object.keys(streamingCitations).length} source{Object.keys(streamingCitations).length !== 1 ? 's' : ''} (loading...)
+        {/* Progressive streaming citations (RAG2-03) */}
+        {isStreaming && activeStreamingList.length > 0 && (
+          <div className="max-w-[70ch] pt-2 border-t border-border">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-2 tabular-nums">
+              Retrieving {activeStreamingList.length} source{activeStreamingList.length !== 1 ? 's' : ''}
             </div>
-            <div className="grid gap-2">
-              {Object.values(streamingCitations).map((cit) => (
-                <StreamingCitationCard key={cit.id} citation={cit} onClick={() => setSelectedCitation({
-                  id: cit.id,
-                  source: cit.source,
-                  heading: cit.heading,
-                  text: cit.text,
-                  score: cit.score,
-                })} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {activeStreamingList.map((cit) => (
+                <CitationCard
+                  key={cit.id}
+                  citation={{
+                    id: cit.id,
+                    source: cit.source,
+                    heading: cit.heading,
+                    text: cit.text || cit.textPreview || '',
+                    score: cit.score,
+                  }}
+                  isLoading={cit.status === 'loading'}
+                  textPreview={cit.status === 'progress' ? cit.textPreview : undefined}
+                  onClick={
+                    cit.status === 'complete'
+                      ? () =>
+                          setSelectedCitation({
+                            id: cit.id,
+                            source: cit.source,
+                            heading: cit.heading,
+                            text: cit.text,
+                            score: cit.score,
+                          })
+                      : undefined
+                  }
+                />
               ))}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div ref={bottomRef} />
+        <div ref={bottomRef} />
+      </div>
 
-      <CitationModal
-        citation={selectedCitation}
-        onClose={() => setSelectedCitation(null)}
-      />
+      <CitationModal citation={selectedCitation} onClose={() => setSelectedCitation(null)} />
     </div>
   );
 }
-
-// ─── MessageContent ────────────────────────────────────────────────────────────
 
 function EntityCardRenderer({ entity }: { entity: EntityCard }) {
   switch (entity.type) {
@@ -166,27 +209,57 @@ function EntityCardRenderer({ entity }: { entity: EntityCard }) {
       );
     default:
       return (
-        <code className="block rounded border border-gray-600/40 bg-gray-800/50 px-2 py-1 my-1 text-xs font-mono text-gray-400">
+        <code className="block rounded border border-border bg-surface px-2 py-1 my-1 text-xs font-mono text-ink-muted">
           {JSON.stringify(entity)}
         </code>
       );
   }
 }
 
+function renderInlineFormatting(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-ink">
+          {renderInlineFormatting(part.slice(2, -2))}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-ink-secondary">
+          {renderInlineFormatting(part.slice(1, -1))}
+        </em>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="font-mono text-[13px] tabular-nums whitespace-nowrap px-1 py-0.5 rounded bg-surface border border-border text-amber-accent"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
 function MessageContent({ content, messageRole }: { content: string; messageRole?: string }) {
-  // Check for coach line-of-play content in assistant messages
   if (messageRole === 'assistant' && hasCoachContent(content)) {
     const coach = parseCoachBlocks(content);
     if (coach.lines.length > 0 || coach.pivots.length > 0) {
       return (
-        <>
-          <CoachLineOfPlay lines={coach.lines} pivots={coach.pivots} />
+        <div className="space-y-2.5">
           {coach.text && (
-            <p className="whitespace-pre-wrap wrap-break-word leading-relaxed">
-              {coach.text}
+            <p className="whitespace-pre-wrap break-words text-ink-secondary leading-relaxed">
+              {renderInlineFormatting(coach.text)}
             </p>
           )}
-        </>
+          <CoachLineOfPlay lines={coach.lines} pivots={coach.pivots} />
+        </div>
       );
     }
   }
@@ -194,84 +267,26 @@ function MessageContent({ content, messageRole }: { content: string; messageRole
   const blocks = parseEntityBlocks(content);
 
   return (
-    <>
+    <div className="space-y-1.5">
       {blocks.map((block, i) => {
         if (block.kind === 'comp') {
           const parsed = parseCompCard(block.raw);
-          if (parsed) {
-            return <CompCard key={i} {...parsed} />;
-          }
+          if (parsed) return <CompCard key={i} {...parsed} />;
         }
         if (block.kind === 'entity' && block.entity) {
           return <EntityCardRenderer key={i} entity={block.entity} />;
         }
         return (
-          <p key={i} className="whitespace-pre-wrap wrap-break-word leading-relaxed">
-            {block.raw.trim()}
+          <p
+            key={i}
+            className={`whitespace-pre-wrap break-words leading-relaxed ${
+              messageRole === 'assistant' ? 'text-ink-secondary' : 'text-ink'
+            }`}
+          >
+            {messageRole === 'assistant' ? renderInlineFormatting(block.raw.trim()) : block.raw.trim()}
           </p>
         );
       })}
-    </>
-  );
-}
-
-// ─── Streaming Citation Card (RAG2-03) ────────────────────────────────────────────
-
-function StreamingCitationCard({ citation, onClick }: { citation: StreamingCitation; onClick?: () => void }) {
-  const isLoading = citation.status === 'loading';
-  const isProgress = citation.status === 'progress';
-
-  return (
-    <div
-      onClick={onClick}
-      className="border border-gray-700 rounded-xl p-3 bg-gray-800/50 transition-colors hover:border-gray-600"
-    >
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs font-mono text-gray-400 truncate flex-1" title={citation.source}>
-          {citation.source}
-        </span>
-        {citation.status === 'complete' && (
-          <span className="text-xs text-gray-500 shrink-0">
-            {Math.round(citation.score * 100)}%
-          </span>
-        )}
-        {isLoading && (
-          <span className="text-xs text-purple-400 animate-pulse shrink-0">
-            Loading...
-          </span>
-        )}
-        {isProgress && (
-          <span className="text-xs text-yellow-400 shrink-0">
-            ...
-          </span>
-        )}
-      </div>
-      {citation.heading && (
-        <div className="text-xs text-gray-500 truncate mb-1" title={citation.heading}>
-          {citation.heading}
-        </div>
-      )}
-      {isLoading && (
-        <div className="space-y-1">
-          <div className="h-3 bg-gray-700 rounded animate-pulse w-full" />
-          <div className="h-3 bg-gray-700 rounded animate-pulse w-3/4" />
-        </div>
-      )}
-      {isProgress && (
-        <p className="text-sm text-gray-400 italic">
-          {citation.textPreview || '...'}
-        </p>
-      )}
-      {citation.status === 'complete' && (
-        <p className="text-sm text-gray-300">
-          {citation.text.length > 200
-            ? citation.text.slice(0, 200) + '...'
-            : citation.text}
-        </p>
-      )}
     </div>
   );
 }
-
-// ─── Block Parser ───────────────────────────────────────────────────────────────
-// parseCompBlocks and parseCompCard are now in ../utils/compParser.ts

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -18,11 +21,20 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql://postgres:postgres@localhost:54322/postgres"
 
-    # Ollama
+    # Ollama (fast local defaults aligned to 12GB VRAM & 1024-dim pgvector)
     ollama_base_url: str = "http://localhost:11434"
-    ollama_chat_model: str = "qwen3:8b"
-    ollama_embedding_model: str = "qwen3-embedding:4b"
-    ollama_embedding_dims: int = 1024
+    ollama_chat_model: str = Field(
+        default="qwen3:4b",
+        validation_alias=AliasChoices("OLLAMA_CHAT_MODEL", "CHAT_MODEL"),
+    )
+    ollama_embedding_model: str = Field(
+        default="qwen3-embedding:0.6b",
+        validation_alias=AliasChoices("OLLAMA_EMBEDDING_MODEL", "EMBEDDING_MODEL"),
+    )
+    ollama_embedding_dims: int = Field(
+        default=1024,
+        validation_alias=AliasChoices("OLLAMA_EMBEDDING_DIMS", "EMBEDDING_DIMENSIONS"),
+    )
 
     # App
     app_host: str = "0.0.0.0"
@@ -37,8 +49,8 @@ class Settings(BaseSettings):
     # Obsidian
     obsidian_vault_path: str = ""
 
-    # Ollama keep_alive
-    ollama_keep_alive: str = "15m"
+    # Ollama keep_alive (5m optimal for low-VRAM dual-model local setup)
+    ollama_keep_alive: str = "5m"
 
     # Chat
     chat_history_window: int = 10
@@ -52,8 +64,8 @@ class Settings(BaseSettings):
     generic_timezone: str = "Asia/Ho_Chi_Minh"
     tz: str = "Asia/Ho_Chi_Minh"
 
-    # TFT Cache
-    tft_cache_dir: str = str(Path.home() / ".tft-copilot" / "cache")
+    # TFT Cache (strictly repo-local; zero writes to C:\Users)
+    tft_cache_dir: str = str(_REPO_ROOT / ".cache" / "tft-copilot")
 
     # Embedding cache (POLY-01)
     embedding_cache_max_size: int = 500
@@ -61,11 +73,13 @@ class Settings(BaseSettings):
 
     # RAG Ranking (RAG2-02)
     ranking_weights: dict = {
-        # Patch priority multipliers
+        # Patch priority multipliers (Set 19: Prismatic Tour active)
         "patch_priority": {
-            "17.1": 1.0,  # current patch
-            "17.0": 0.7,  # previous patch
-            "default": 0.3,  # older patches
+            "19.2b": 1.0,  # active hotfix
+            "19.2": 0.85,  # latest balance patch
+            "19.1": 0.7,   # launch patch
+            "17.1": 0.4,   # legacy snapshot
+            "default": 0.3,
         },
         # Entity priority multipliers (for meta queries)
         "entity_priority": {
