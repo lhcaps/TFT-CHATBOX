@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { StationId } from '../story';
 import type { SharedConsoleMaterials, UpperStaticBuckets } from './console';
-import { bakeAndMerge, createInvisibleHitbox } from './merge';
+import { bakeAndMerge, createInvisibleHitbox, type MergePart } from './merge';
 import {
   createCartridgeTexture,
   createDossierTexture,
@@ -65,6 +65,153 @@ function createFolderGeometry(width: number, depth: number, tabOffset: number, t
   return geo;
 }
 
+interface PenguParts {
+  bodyParts: MergePart[];
+  creamParts: MergePart[];
+  beakParts: MergePart[];
+  armorParts: MergePart[];
+  swordParts: MergePart[];
+  tempGeos: THREE.BufferGeometry[];
+}
+
+/**
+ * Procedural stylized TFT Featherknight Pengu geometry builder (base sits at y=0, faces +Z).
+ * Returns grouped MergePart arrays so callers can bake into static console buckets OR
+ * merge into a glowing translucent hologram mesh with minimal draw calls.
+ */
+function buildPenguParts(
+  scale = 1,
+  offset: [number, number, number] = [0, 0, 0],
+  yaw = 0,
+  lowPoly = false,
+): PenguParts {
+  const tempGeos: THREE.BufferGeometry[] = [];
+  const seg = lowPoly ? 9 : 14;
+  const ring = lowPoly ? 6 : 10;
+  const bodyGeo = new THREE.SphereGeometry(0.175, seg, ring);
+  const headGeo = new THREE.SphereGeometry(0.142, seg, ring);
+  const flipperGeo = new THREE.SphereGeometry(0.056, lowPoly ? 6 : 8, lowPoly ? 5 : 6);
+  const tailGeo = new THREE.ConeGeometry(0.048, 0.085, 6);
+  const bellyGeo = new THREE.SphereGeometry(0.142, lowPoly ? 8 : 12, lowPoly ? 6 : 9);
+  const faceMaskGeo = new THREE.SphereGeometry(0.106, lowPoly ? 7 : 10, lowPoly ? 5 : 8);
+  const eyeGeo = new THREE.SphereGeometry(0.024, 6, 5);
+  const beakGeo = new THREE.ConeGeometry(0.044, 0.095, 7);
+  const footGeo = new RoundedBoxGeometry(0.082, 0.04, 0.13, 1, 0.015);
+  const helmDomeGeo = new THREE.SphereGeometry(0.156, seg, lowPoly ? 5 : 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const visorGeo = new THREE.TorusGeometry(0.138, 0.022, 5, lowPoly ? 10 : 14, Math.PI * 1.12);
+  const crestBaseGeo = new THREE.BoxGeometry(0.04, 0.06, 0.12);
+  const plumeAGeo = new THREE.ConeGeometry(0.052, 0.22, 6);
+  const plumeBGeo = new THREE.ConeGeometry(0.036, 0.16, 6);
+  const bladeGeo = new THREE.BoxGeometry(0.032, 0.24, 0.016);
+  const guardGeo = new THREE.BoxGeometry(0.11, 0.024, 0.028);
+  const hiltGeo = new THREE.CylinderGeometry(0.016, 0.018, 0.065, 6);
+
+  tempGeos.push(
+    bodyGeo, headGeo, flipperGeo, tailGeo, bellyGeo, faceMaskGeo, eyeGeo,
+    beakGeo, footGeo, helmDomeGeo, visorGeo, crestBaseGeo, plumeAGeo,
+    plumeBGeo, bladeGeo, guardGeo, hiltGeo,
+  );
+
+  // Transform a local Pengu part by global scale, yaw around Y, and offset
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const xform = (
+    geo: THREE.BufferGeometry,
+    p: [number, number, number],
+    rot: [number, number, number] = [0, 0, 0],
+    s: [number, number, number] = [1, 1, 1],
+  ): MergePart => {
+    const px = (p[0] * cosY + p[2] * sinY) * scale + offset[0];
+    const py = p[1] * scale + offset[1];
+    const pz = (-p[0] * sinY + p[2] * cosY) * scale + offset[2];
+    return {
+      geo,
+      pos: [px, py, pz],
+      rot: [rot[0], rot[1] + yaw, rot[2]],
+      scale: [s[0] * scale, s[1] * scale, s[2] * scale],
+    };
+  };
+
+  const bodyParts: MergePart[] = [
+    xform(bodyGeo, [0, 0.2, 0], [0, 0, 0], [1.0, 1.15, 0.96]),
+    xform(headGeo, [0, 0.415, 0.012]),
+    // Left flipper
+    xform(flipperGeo, [-0.18, 0.22, 0.01], [0.1, 0, 0.48], [0.58, 1.55, 0.9]),
+    // Right flipper raised slightly holding practice sword
+    xform(flipperGeo, [0.185, 0.245, 0.04], [-0.45, 0, -0.58], [0.58, 1.55, 0.9]),
+    // Tail tuft
+    xform(tailGeo, [0, 0.11, -0.165], [-1.15, 0, 0]),
+    // Glossy eyes
+    xform(eyeGeo, [-0.056, 0.425, 0.132]),
+    xform(eyeGeo, [0.056, 0.425, 0.132]),
+  ];
+
+  const creamParts: MergePart[] = [
+    xform(bellyGeo, [0, 0.195, 0.115], [0, 0, 0], [0.92, 1.04, 0.42]),
+    xform(faceMaskGeo, [0, 0.39, 0.105], [0, 0, 0], [1.04, 0.72, 0.42]),
+  ];
+
+  const beakParts: MergePart[] = [
+    xform(beakGeo, [0, 0.388, 0.175], [Math.PI * 0.46, 0, 0]),
+    xform(footGeo, [-0.072, 0.02, 0.075], [0, 0.18, 0]),
+    xform(footGeo, [0.072, 0.02, 0.075], [0, -0.18, 0]),
+  ];
+
+  const armorParts: MergePart[] = [
+    xform(helmDomeGeo, [0, 0.43, 0.008], [-0.18, 0, 0]),
+    xform(visorGeo, [0, 0.435, 0.025], [-0.95, 0, -0.06]),
+    xform(crestBaseGeo, [0, 0.58, -0.02], [-0.25, 0, 0]),
+    // Iconic swept Featherknight plume crest
+    xform(plumeAGeo, [0, 0.675, -0.07], [-0.88, 0, 0], [0.75, 1.0, 1.15]),
+    xform(plumeBGeo, [0, 0.64, -0.145], [-1.35, 0, 0], [0.75, 1.0, 1.0]),
+  ];
+
+  const swordParts: MergePart[] = [
+    xform(hiltGeo, [0.225, 0.255, 0.11], [-0.2, 0, -0.35]),
+    xform(guardGeo, [0.24, 0.295, 0.12], [-0.2, 0, -0.35]),
+    xform(bladeGeo, [0.285, 0.415, 0.145], [-0.2, 0, -0.35]),
+  ];
+
+  return { bodyParts, creamParts, beakParts, armorParts, swordParts, tempGeos };
+}
+
+/** Convenience helper used by Station 05 trophy and Station 01 4K Holo-Pengu. */
+function buildPenguMesh(
+  bodyMat: THREE.Material,
+  haloMat: THREE.Material,
+  scale: number,
+): { group: THREE.Group; halos: THREE.Mesh; disposables: Array<{ dispose: () => void }> } {
+  const parts = buildPenguParts(scale, [0, 0, 0], 0, true);
+  const allBodyParts = [
+    ...parts.bodyParts,
+    ...parts.creamParts,
+    ...parts.beakParts,
+    ...parts.armorParts,
+    ...parts.swordParts,
+  ];
+  const mergedGeo = bakeAndMerge(allBodyParts);
+  const bodyMesh = new THREE.Mesh(mergedGeo, bodyMat);
+  bodyMesh.castShadow = false;
+
+  const halo1Geo = new THREE.TorusGeometry(0.46 * scale, 0.014 * scale, 4, 14);
+  const halo2Geo = new THREE.TorusGeometry(0.58 * scale, 0.011 * scale, 4, 14);
+  const halosGeo = bakeAndMerge([
+    { geo: halo1Geo, pos: [0, 0.36 * scale, 0], rot: [1.15, 0.1, 0] },
+    { geo: halo2Geo, pos: [0, 0.34 * scale, 0], rot: [0.55, 0.85, 0.2] },
+  ]);
+  const halos = new THREE.Mesh(halosGeo, haloMat);
+  halos.castShadow = false;
+
+  const group = new THREE.Group();
+  group.add(bodyMesh, halos);
+
+  return {
+    group,
+    halos,
+    disposables: [...parts.tempGeos, mergedGeo, halosGeo, halo1Geo, halo2Geo],
+  };
+}
+
 export function createArtifacts(
   upperDeck: THREE.Group,
   mats: SharedConsoleMaterials,
@@ -103,7 +250,17 @@ export function createArtifacts(
     roughness: 0.3,
     metalness: 0.1,
   });
-  disposables.push(accentCrimsonMat, accentEmeraldMat, seamMagentaMat);
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: '#dcd4c2',
+    roughness: 0.62,
+    metalness: 0.04,
+  });
+  const penguBeakMat = new THREE.MeshStandardMaterial({
+    color: '#d98336',
+    roughness: 0.48,
+    metalness: 0.12,
+  });
+  disposables.push(accentCrimsonMat, accentEmeraldMat, seamMagentaMat, creamMat, penguBeakMat);
 
   const addHitbox = (
     w: number,
@@ -121,7 +278,7 @@ export function createArtifacts(
   };
 
   // =========================================================================
-  // 01 FORM (-2.85, 0, -0.55)
+  // 01 FORM (-2.85, 0, -0.55) : Source Die vs. 4K Holo-Pengu Assistant
   // =========================================================================
   const fx = -2.85;
   const fz = -0.55;
@@ -152,18 +309,16 @@ export function createArtifacts(
   }
   disposables.push(screwGeo);
 
-  // Brass toggle base & collar merged into static console buckets
   const tbGeo = new RoundedBoxGeometry(0.36, 0.14, 0.56, 2, 0.03);
   const collarGeo = new THREE.CylinderGeometry(0.095, 0.115, 0.09, 14);
   buckets.anodized.push({ geo: tbGeo, pos: [fx + 0.95, 0.07, fz + 0.06] });
   buckets.brassHeavy.push({ geo: collarGeo, pos: [fx + 0.95, 0.16, fz + 0.06] });
   disposables.push(tbGeo, collarGeo);
 
-  // Invisible hitboxes for merged static pedestal & toggle switch
   addHitbox(1.52, 0.28, 1.52, [fx, 0.14, fz], 'form');
   addHitbox(0.46, 0.58, 0.64, [fx + 0.95, 0.29, fz + 0.06], 'form', 'toggleCorpBust');
 
-  // Source Engine Missing-Texture Die (static at rest; rotates gently only while viewing 01 Form)
+  // Source Engine Missing-Texture Die (static at rest; rotates gently while viewing 01 Form)
   const dieGeo = new RoundedBoxGeometry(0.84, 0.84, 0.84, 3, 0.085);
   const dieMat = new THREE.MeshStandardMaterial({
     map: checkerTex,
@@ -180,53 +335,34 @@ export function createArtifacts(
   formGroup.add(sourceDie);
   disposables.push(dieGeo, dieMat);
 
-  // Optional Corp Hologram Bust (2 merged draw calls, castShadow=false, quantized 10 Hz transform ONLY on bust!)
-  const corpBust = new THREE.Group();
-  corpBust.position.y = 0.22;
-  corpBust.visible = false;
-  formGroup.add(corpBust);
-
-  const bustMat = new THREE.MeshPhysicalMaterial({
+  // Over-engineered glowing translucent "4K Holo-Pengu Assistant" (2 draw calls, 10 Hz chop ONLY on mascot!)
+  const holoMat = new THREE.MeshPhysicalMaterial({
     color: '#8b5cf6',
     emissive: '#6d28d9',
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.6,
     roughness: 0.18,
     metalness: 0.2,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.78,
     flatShading: true,
   });
   const haloMat = new THREE.MeshBasicMaterial({
     color: '#22d3ee',
     wireframe: true,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.62,
   });
-  const bustShouldersGeo = new THREE.CylinderGeometry(0.22, 0.48, 0.42, 7);
-  const bustHeadGeo = new THREE.IcosahedronGeometry(0.28, 1);
-  const bustBodyGeo = bakeAndMerge([
-    { geo: bustShouldersGeo, pos: [0, 0.24, 0] },
-    { geo: bustHeadGeo, pos: [0, 0.68, 0] },
-  ]);
-  const bustBody = new THREE.Mesh(bustBodyGeo, bustMat);
-  bustBody.castShadow = false;
-  tagInteractive(bustBody, 'form');
-  hitMeshes.push(bustBody);
-
-  const halo1Geo = new THREE.TorusGeometry(0.56, 0.022, 6, 18);
-  const halo2Geo = new THREE.TorusGeometry(0.7, 0.018, 6, 18);
-  const bustHalosGeo = bakeAndMerge([
-    { geo: halo1Geo, pos: [0, 0.66, 0], rot: [1.1, 0, 0] },
-    { geo: halo2Geo, pos: [0, 0.62, 0], rot: [0.6, 0.8, 0.2] },
-  ]);
-  const bustHalos = new THREE.Mesh(bustHalosGeo, haloMat);
-  bustHalos.castShadow = false;
-
-  corpBust.add(bustBody, bustHalos);
-  disposables.push(
-    bustMat, haloMat, bustBodyGeo, bustHalosGeo,
-    bustShouldersGeo, bustHeadGeo, halo1Geo, halo2Geo,
-  );
+  const holoPengu = buildPenguMesh(holoMat, haloMat, 1.48);
+  holoPengu.group.position.set(0, 0.22, 0);
+  holoPengu.group.visible = false;
+  holoPengu.group.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      tagInteractive(child, 'form');
+      hitMeshes.push(child);
+    }
+  });
+  formGroup.add(holoPengu.group);
+  disposables.push(holoMat, haloMat, ...holoPengu.disposables);
 
   // Brass toggle lever (rod + tip merged into 1 draw call)
   const formLeverPivot = new THREE.Group();
@@ -352,7 +488,6 @@ export function createArtifacts(
   addHitbox(1.1, 0.5, 1.1, [rx, 0.25, rz], 'friction', 'pressKeycap');
   addHitbox(0.52, 0.58, 0.88, [rx + 0.92, 0.29, rz], 'friction', 'toggleFrictionOverride');
 
-  // Merged switch cross-stem + LED indicator (1 draw call, flips material crimson <-> emerald)
   const stemGeo = new THREE.BoxGeometry(0.24, 0.16, 0.06);
   const ledGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.055, 10);
   const stemAndLedGeo = bakeAndMerge([
@@ -365,7 +500,6 @@ export function createArtifacts(
   frictionGroup.add(stemAndLed);
   disposables.push(stemAndLedGeo, stemGeo, ledGeo);
 
-  // Sculpted 3D Keycap group that depresses vertically along Y
   const keycapGroup = new THREE.Group();
   const keycapRestY = 0.44;
   keycapGroup.position.y = keycapRestY;
@@ -399,7 +533,6 @@ export function createArtifacts(
   keycapGroup.add(capTop);
   disposables.push(keycapGeo, keycapMat, capTopGeo, capTopMat);
 
-  // Adjacent Brass Mike Override Lever (bar + knob merged into 1 draw call)
   const ovPivot = new THREE.Group();
   ovPivot.position.set(0.92, 0.14, 0);
   frictionGroup.add(ovPivot);
@@ -439,7 +572,6 @@ export function createArtifacts(
   );
   disposables.push(dFrameGeo, rimFBGeo, rimLRGeo);
 
-  // Two static beveled wall segments merged into slate bucket
   const makeWallGeo = (depth: number) => {
     const wShape = new THREE.Shape();
     wShape.moveTo(-0.075, -depth * 0.5);
@@ -482,14 +614,12 @@ export function createArtifacts(
   hitMeshes.push(dSurface);
   crackGroup.add(dSurface);
 
-  // Subtle magenta trim marking the 0.04u seam gap
   const seamTrimGeo = new THREE.BoxGeometry(0.18, 0.02, 0.16);
   const seamTrim = new THREE.Mesh(seamTrimGeo, seamMagentaMat);
   seamTrim.position.set(-0.02, 0.15, 0.04);
   seamTrim.castShadow = false;
   crackGroup.add(seamTrim);
 
-  // Retractable brass plug that seals the 0.04u seam in Sterile Wall mode
   const plugGeo = new RoundedBoxGeometry(0.15, 0.22, 0.2, 2, 0.02);
   const seamPlug = new THREE.Mesh(plugGeo, mats.brassMat);
   seamPlug.position.set(-0.02, 0.62, 0.04);
@@ -497,7 +627,6 @@ export function createArtifacts(
   seamPlug.castShadow = true;
   crackGroup.add(seamPlug);
 
-  // Goal ring
   const goalRingGeo = new THREE.TorusGeometry(0.14, 0.018, 10, 22);
   goalRingGeo.rotateX(-Math.PI / 2);
   const goalRing = new THREE.Mesh(goalRingGeo, accentEmeraldMat);
@@ -505,7 +634,6 @@ export function createArtifacts(
   goalRing.castShadow = false;
   crackGroup.add(goalRing);
 
-  // Rolling 3D brass puck (LatheGeometry)
   const puckProfile = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.085, 0.0),
@@ -522,7 +650,6 @@ export function createArtifacts(
   hitMeshes.push(puckMesh);
   crackGroup.add(puckMesh);
 
-  // Instanced trail markers (up to 36 small discs)
   const trailCount = 36;
   const trailGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.012, 8);
   const trailInst = new THREE.InstancedMesh(trailGeo, mats.brassMat, trailCount);
@@ -533,7 +660,7 @@ export function createArtifacts(
   disposables.push(dSurfaceGeo, dSurfaceMat, seamTrimGeo, plugGeo, goalRingGeo, puckGeo, trailGeo);
 
   // =========================================================================
-  // 05 WORLD (2.75, 0, -0.25) : Smoked-Glass Cover + HEXLINE Cartridge
+  // 05 WORLD (2.75, 0, -0.25) : HEXLINE Cartridge + Featherknight Pengu Trophy
   // =========================================================================
   const wx = 2.75;
   const wz = -0.25;
@@ -541,41 +668,45 @@ export function createArtifacts(
   worldGroup.position.set(wx, 0, wz);
   upperDeck.add(worldGroup);
 
-  const slotDockGeo = new RoundedBoxGeometry(1.76, 0.18, 2.02, 2, 0.045);
-  const cradleGeo = new RoundedBoxGeometry(1.22, 0.14, 0.42, 2, 0.03);
+  const slotDockGeo = new RoundedBoxGeometry(1.92, 0.18, 2.02, 2, 0.045);
+  const cradleGeo = new RoundedBoxGeometry(1.18, 0.14, 0.42, 2, 0.03);
   const hexTileGeo = new THREE.CylinderGeometry(0.24, 0.25, 0.065, 6);
-  const pawnProfile = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.13, 0.0),
-    new THREE.Vector2(0.11, 0.06),
-    new THREE.Vector2(0.06, 0.16),
-    new THREE.Vector2(0.09, 0.26),
-    new THREE.Vector2(0.075, 0.34),
-    new THREE.Vector2(0.0, 0.36),
-  ];
-  const pawnGeo = new THREE.LatheGeometry(pawnProfile, 18);
 
   buckets.anodized.push({ geo: slotDockGeo, pos: [wx, 0.09, wz] });
-  buckets.brassHeavy.push(
-    { geo: cradleGeo, pos: [wx, 0.2, wz - 0.25] },
-    { geo: pawnGeo, pos: [wx + 0.71, 0.18, wz - 0.25] },
-  );
-  buckets.brassTrim.push({ geo: hexTileGeo, pos: [wx - 0.34, 0.21, wz + 0.50] });
+  buckets.brassHeavy.push({ geo: cradleGeo, pos: [wx - 0.16, 0.2, wz - 0.25] });
+  buckets.brassTrim.push({ geo: hexTileGeo, pos: [wx - 0.42, 0.21, wz + 0.50] });
   buckets.slate.push({
     geo: hexTileGeo,
-    pos: [wx + 0.32, 0.21, wz + 0.50],
+    pos: [wx + 0.26, 0.21, wz + 0.50],
     rot: [0, Math.PI / 6, 0],
   });
-  disposables.push(slotDockGeo, cradleGeo, hexTileGeo, pawnGeo);
+  disposables.push(slotDockGeo, cradleGeo, hexTileGeo);
 
-  addHitbox(1.8, 0.28, 2.04, [wx, 0.14, wz], 'world');
+  // Iconic collectible Featherknight Pengu figurine standing beside the HEXLINE cartridge!
+  const penguTrophy = buildPenguParts(1.02, [wx + 0.68, 0.18, wz - 0.22], -0.28);
+  buckets.dark.push(...penguTrophy.bodyParts);
+  buckets.brassHeavy.push(...penguTrophy.armorParts, ...penguTrophy.swordParts);
+  const penguCreamGeo = bakeAndMerge(penguTrophy.creamParts);
+  const penguCream = new THREE.Mesh(penguCreamGeo, creamMat);
+  penguCream.castShadow = false;
+  penguCream.receiveShadow = true;
+  upperDeck.add(penguCream);
 
-  // Physical HEXLINE game cartridge
+  const penguBeakGeo = bakeAndMerge(penguTrophy.beakParts);
+  const penguBeak = new THREE.Mesh(penguBeakGeo, penguBeakMat);
+  penguBeak.castShadow = false;
+  penguBeak.receiveShadow = true;
+  upperDeck.add(penguBeak);
+  disposables.push(...penguTrophy.tempGeos, penguCreamGeo, penguBeakGeo);
+
+  addHitbox(1.96, 0.28, 2.04, [wx, 0.14, wz], 'world');
+
+  // Physical HEXLINE game cartridge (slightly left-balanced beside Pengu trophy)
   const cartridgeGroup = new THREE.Group();
-  cartridgeGroup.position.set(0, 0.68, -0.25);
+  cartridgeGroup.position.set(-0.16, 0.68, -0.25);
   worldGroup.add(cartridgeGroup);
 
-  const cartGeo = new RoundedBoxGeometry(1.06, 1.18, 0.18, 2, 0.035);
+  const cartGeo = new RoundedBoxGeometry(1.04, 1.18, 0.18, 2, 0.035);
   const cartMat = new THREE.MeshStandardMaterial({
     color: '#181e28',
     metalness: 0.48,
@@ -588,8 +719,7 @@ export function createArtifacts(
   hitMeshes.push(cartMesh);
   cartridgeGroup.add(cartMesh);
 
-  // Front & back printed cartridge faces merged into 1 draw call
-  const cartFaceGeo = new THREE.PlaneGeometry(0.94, 1.06);
+  const cartFaceGeo = new THREE.PlaneGeometry(0.92, 1.06);
   const cartFacesGeo = bakeAndMerge([
     { geo: cartFaceGeo, pos: [0, 0, 0.093] },
     { geo: cartFaceGeo, pos: [0, 0, -0.093], rot: [0, Math.PI, 0] },
@@ -606,9 +736,9 @@ export function createArtifacts(
   cartridgeGroup.add(cartFaces);
   disposables.push(cartGeo, cartMat, cartFaceGeo, cartFacesGeo, cartFaceMat);
 
-  // Sliding Smoked-Glass Bay Cover (1 glass mesh + 1 merged bezel frame mesh)
+  // Sliding Smoked-Glass Bay Cover
   const glassPivot = new THREE.Group();
-  glassPivot.position.set(0, 0.28, 0.50);
+  glassPivot.position.set(-0.08, 0.28, 0.50);
   worldGroup.add(glassPivot);
 
   const glassMat = new THREE.MeshPhysicalMaterial({
@@ -646,7 +776,7 @@ export function createArtifacts(
   disposables.push(glassMat, glassGeo, gFrameGeo, gFrameLong, gFrameShort);
 
   // =========================================================================
-  // ANIMATION STATE (tracks shadowMoved so stationary scenes skip shadow pass)
+  // ANIMATION STATE (tracks shadowMoved & subtle brass hover emissive)
   // =========================================================================
   let keycapOffset = 0;
   let keycapVel = 0;
@@ -719,11 +849,21 @@ export function createArtifacts(
     const smooth = (curr: number, target: number, rate: number) =>
       curr + (target - curr) * (1 - Math.exp(-dt * rate));
 
+    // Subtle brass hover highlight on interactive hero meshes
+    dieMat.emissive.set('#d99b38');
+    dieMat.emissiveIntensity = smooth(dieMat.emissiveIntensity, state.hoveredStation === 'form' ? 0.14 : 0, 12);
+    folderAccentMat.emissive.set('#d99b38');
+    folderAccentMat.emissiveIntensity = smooth(folderAccentMat.emissiveIntensity, state.hoveredStation === 'mind' ? 0.14 : 0, 12);
+    keycapMat.emissive.set('#d99b38');
+    keycapMat.emissiveIntensity = smooth(keycapMat.emissiveIntensity, state.hoveredStation === 'friction' ? 0.14 : 0, 12);
+    cartMat.emissive.set('#d99b38');
+    cartMat.emissiveIntensity = smooth(cartMat.emissiveIntensity, state.hoveredStation === 'world' ? 0.18 : 0, 12);
+
     // --- 01 FORM ---
     if (state.formCorpBust !== lastBustVisible) {
       lastBustVisible = state.formCorpBust;
       sourceDie.visible = !state.formCorpBust;
-      corpBust.visible = state.formCorpBust;
+      holoPengu.group.visible = state.formCorpBust;
       bustAnimTimer = 0;
       shadowMoved = true;
     }
@@ -736,7 +876,6 @@ export function createArtifacts(
         sourceDie.position.y = diePosY;
         shadowMoved = true;
       } else {
-        // Settle cleanly to rest pose so idle Overview emits 0 shadow updates
         const nextY = smooth(diePosY, 0.72, 8);
         if (Math.abs(nextY - diePosY) > 0.0005) {
           diePosY = nextY;
@@ -745,15 +884,15 @@ export function createArtifacts(
         }
       }
     } else {
-      // Quantized ~10 Hz choppy step strictly on the purple hologram bust mesh itself!
-      // Main loop, OrbitControls, lighting, and UI stay silky-smooth 60 FPS.
+      // Quantized ~10 Hz choppy step strictly on the 4K Holo-Pengu mesh itself!
+      // Workbench, camera, and UI stay completely smooth.
       bustAnimTimer += dt;
       if (bustAnimTimer >= 0.1) {
         bustAnimTimer = 0;
-        corpBust.rotation.y += 0.16;
-        corpBust.position.y = 0.22 + (Math.round(Math.sin(elapsed * 18)) * 0.018);
-        bustHalos.rotation.z += 0.24;
-        bustHalos.rotation.x = Math.sin(elapsed * 14) * 0.12;
+        holoPengu.group.rotation.y += 0.15;
+        holoPengu.group.position.y = 0.22 + Math.round(Math.sin(elapsed * 18)) * 0.018;
+        holoPengu.halos.rotation.z += 0.22;
+        holoPengu.halos.rotation.x = Math.sin(elapsed * 14) * 0.12;
       }
     }
 

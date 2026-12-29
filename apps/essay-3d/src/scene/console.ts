@@ -252,11 +252,8 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   gearShape.holes.push(hole);
 
   const gearGeo = new THREE.ExtrudeGeometry(gearShape, {
-    depth: 0.12,
-    bevelEnabled: true,
-    bevelThickness: 0.015,
-    bevelSize: 0.012,
-    bevelSegments: 1,
+    depth: 0.14,
+    bevelEnabled: false,
   });
   gearGeo.rotateX(-Math.PI / 2);
   const gearCount = 8;

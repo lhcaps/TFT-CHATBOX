@@ -379,8 +379,8 @@ export function createOledTelemetryDisplay(): OledDisplayHandle {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     if (s.corpBust) {
-      ctx.font = '700 15px "Cascadia Code", "SF Mono", Consolas, monospace';
-      ctx.fillText('SIMULATED BLOAT: 14 FPS (BUST ONLY)', 20, 27);
+      ctx.font = '700 14.5px "Cascadia Code", "SF Mono", Consolas, monospace';
+      ctx.fillText('SIMULATED BLOAT: 14 FPS (MASCOT ONLY)', 18, 27);
     } else {
       ctx.font = '700 18px "Cascadia Code", "SF Mono", Consolas, monospace';
       ctx.fillText(`ACTIVE: ${s.stationLabel.toUpperCase()}`, 22, 27);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STATIONS, type StationId } from '../story';
+import { HOLO_PENGU_OFF_LINE, HOLO_PENGU_ON_LINE, STATIONS, type StationId } from '../story';
 import { createArtifacts, type ArtifactsHandle } from './artifacts';
 import { createConsoleRig, setupStudioLighting, type ConsoleRig } from './console';
 
@@ -27,9 +27,17 @@ export interface ConsoleSnapshot {
   webglOk: boolean;
 }
 
+export interface HoverInfo {
+  stationId: StationId;
+  label: string;
+  x: number;
+  y: number;
+}
+
 export interface EngineCallbacks {
   onStateChange: (snapshot: ConsoleSnapshot) => void;
   onMikeSay: (line: string) => void;
+  onHoverChange: (hover: HoverInfo | null) => void;
   onHexlineCartridgeClick: () => void;
 }
 
@@ -105,6 +113,9 @@ export class BackstageConsoleEngine {
   };
 
   private pointerDownPos = { x: 0, y: 0 };
+  private isDraggingOrbit = false;
+  private hoverAction: string | undefined = undefined;
+  private projectedHoverVec = new THREE.Vector3();
   private frictionTimer = 0;
   private prefersReducedMotion = false;
 
@@ -170,9 +181,14 @@ export class BackstageConsoleEngine {
     controls.update();
     this.controls = controls;
 
-    // Cancel automatic camera tween immediately if user grabs orbit
+    // Cancel automatic camera tween immediately if user grabs orbit; hide hover tooltip
     controls.addEventListener('start', () => {
       this.tween.active = false;
+      this.isDraggingOrbit = true;
+      this.callbacks.onHoverChange(null);
+    });
+    controls.addEventListener('end', () => {
+      this.isDraggingOrbit = false;
     });
 
     const lighting = setupStudioLighting(scene, renderer);
@@ -198,6 +214,7 @@ export class BackstageConsoleEngine {
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointermove', this.onPointerMove);
     this.canvas.addEventListener('pointerup', this.onPointerUp);
+    this.canvas.addEventListener('pointerleave', this.onPointerLeave);
 
     // Launch initial 04 Crack preview so the diorama feels alive on arrival
     this.artifacts.triggerCrackRun();
@@ -270,15 +287,7 @@ export class BackstageConsoleEngine {
   public toggleCorpBust(force?: boolean) {
     this.formCorpBust = typeof force === 'boolean' ? force : !this.formCorpBust;
     this.shadowDirty = true;
-    if (this.formCorpBust) {
-      this.callbacks.onMikeSay(
-        'Simulated bloat mounted on the bust only (4,820 MB). The console stays smooth at 60 FPS.',
-      );
-    } else {
-      this.callbacks.onMikeSay(
-        'Killed the bloated hologram. Back to the missing-texture die and 0.14 MB VRAM.',
-      );
-    }
+    this.callbacks.onMikeSay(this.formCorpBust ? HOLO_PENGU_ON_LINE : HOLO_PENGU_OFF_LINE);
     this.syncOled();
     this.emitState();
   }
@@ -289,15 +298,11 @@ export class BackstageConsoleEngine {
     if (this.frictionPatched) {
       this.lastLatencyMs = 1;
       this.latencies = [...this.latencies.slice(-11), 2, 1];
-      this.callbacks.onMikeSay(
-        'Mike Override engaged: tutorial pop-up cut, switch response dropped under 2ms.',
-      );
+      this.callbacks.onMikeSay('Tutorial pop-up gone. Switch answers under 2ms now.');
     } else {
       this.lastLatencyMs = 204;
       this.latencies = [...this.latencies.slice(-11), 205];
-      this.callbacks.onMikeSay(
-        'Bloat mode restored. Press the keycap to feel 200ms of fake hesitation again.',
-      );
+      this.callbacks.onMikeSay('Bloat back on. Mash PLAY to feel that sticky 200ms drag again.');
     }
     this.syncOled();
     this.emitState();
@@ -319,7 +324,7 @@ export class BackstageConsoleEngine {
         this.lastLatencyMs = Math.max(190, elapsed);
         this.latencies = [...this.latencies.slice(-11), this.lastLatencyMs];
         this.callbacks.onMikeSay(
-          `Felt that ${this.lastLatencyMs}ms drag? Double-clicks blocked while the UI naps.`,
+          `${this.lastLatencyMs}ms late. That tiny pause adds up fast when you click it a hundred times.`,
         );
         this.syncOled();
         this.emitState();
@@ -329,9 +334,7 @@ export class BackstageConsoleEngine {
       this.frictionClicks += 1;
       this.lastLatencyMs = Math.min(2, elapsed);
       this.latencies = [...this.latencies.slice(-11), this.lastLatencyMs];
-      this.callbacks.onMikeSay(
-        `Instant snap (${this.lastLatencyMs}ms). That is how a button should feel.`,
-      );
+      this.callbacks.onMikeSay(`${this.lastLatencyMs}ms snap. Feels like a real switch now.`);
       this.syncOled();
       this.emitState();
     }
@@ -350,8 +353,8 @@ export class BackstageConsoleEngine {
     if (announce) {
       this.callbacks.onMikeSay(
         this.crackSeamOpen
-          ? '0.04u seam open. Watch the puck clip straight to the goal in 1.28s.'
-          : 'Sterile wall sealed. Watch it take the slow 4.82s detour around the corner.',
+          ? '0.04u gap open. Straight through the wall in 1.28s.'
+          : 'Gap sealed. Enjoy the 4.82s scenic detour.',
       );
     }
     this.syncOled();
@@ -363,8 +366,8 @@ export class BackstageConsoleEngine {
     this.shadowDirty = true;
     this.callbacks.onMikeSay(
       this.deckSplit
-        ? 'Upper deck lifted. Dark lower chassis runs the gears and server chores.'
-        : 'Decks locked flush. Ready for the next playtest.',
+        ? 'Upper deck lifted. Gears and racks grind out the chores underneath.'
+        : 'Decks shut. Back to playing.',
     );
     this.syncOled();
     this.emitState();
@@ -490,11 +493,58 @@ export class BackstageConsoleEngine {
 
   private onPointerDown = (e: PointerEvent) => {
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'touch') {
+      this.callbacks.onHoverChange(null);
+    }
   };
 
+  private onPointerLeave = () => {
+    this.hoveredStation = null;
+    this.hoverAction = undefined;
+    this.canvas.classList.remove('is-hovering');
+    this.reticleTarget.set(...STATIONS[this.activeStation].reticlePos);
+    this.callbacks.onHoverChange(null);
+  };
+
+  private getHoverLabel(stationId: StationId, action?: string): string {
+    if (action === 'toggleCorpBust') return this.formCorpBust ? 'Flip · Kill Holo-Pengu' : 'Flip · 4K Holo-Pengu';
+    if (action === 'pressKeycap') return 'Press · Test PLAY Switch';
+    if (action === 'toggleFrictionOverride') return this.frictionPatched ? 'Flip · Restore 200ms Lag' : 'Flip · Mike Override';
+    if (action === 'hexlineCartridge') return '05 · Hexline Cartridge';
+    return STATIONS[stationId].hoverLabel;
+  }
+
+  private emitProjectedHover() {
+    if (!this.hoveredStation || !this.camera || this.isDraggingOrbit) {
+      this.callbacks.onHoverChange(null);
+      return;
+    }
+    const base = STATIONS[this.hoveredStation].reticlePos;
+    this.projectedHoverVec.set(base[0], base[1] + 0.34 + this.deckLift * 1.18, base[2]);
+    this.projectedHoverVec.project(this.camera);
+    if (this.projectedHoverVec.z > 1) {
+      this.callbacks.onHoverChange(null);
+      return;
+    }
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (this.projectedHoverVec.x * 0.5 + 0.5) * rect.width;
+    const y = (-this.projectedHoverVec.y * 0.5 + 0.5) * rect.height;
+    this.callbacks.onHoverChange({
+      stationId: this.hoveredStation,
+      label: this.getHoverLabel(this.hoveredStation, this.hoverAction),
+      x: Math.max(84, Math.min(rect.width - 84, x)),
+      y: Math.max(66, Math.min(rect.height - 110, y)),
+    });
+  }
+
   private onPointerMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch' || this.isDraggingOrbit) {
+      this.callbacks.onHoverChange(null);
+      return;
+    }
     const hit = this.raycastHit(e.clientX, e.clientY);
     const next = hit ? hit.stationId : null;
+    this.hoverAction = hit?.action;
     if (next !== this.hoveredStation) {
       this.hoveredStation = next;
       this.canvas.classList.toggle('is-hovering', Boolean(next));
@@ -504,6 +554,7 @@ export class BackstageConsoleEngine {
         this.reticleTarget.set(...STATIONS[this.activeStation].reticlePos);
       }
     }
+    this.emitProjectedHover();
   };
 
   private onPointerUp = (e: PointerEvent) => {
@@ -640,6 +691,7 @@ export class BackstageConsoleEngine {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
     this.canvas.removeEventListener('pointermove', this.onPointerMove);
     this.canvas.removeEventListener('pointerup', this.onPointerUp);
+    this.canvas.removeEventListener('pointerleave', this.onPointerLeave);
     this.controls?.dispose();
     this.artifacts?.dispose();
     this.consoleRig?.dispose();
