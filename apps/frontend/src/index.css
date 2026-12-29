@@ -116,6 +116,97 @@ body {
   margin-top: 0;
 }
 
+/* Fluid Builder Layout (375px to 2560px) */
+.builder-shell {
+  width: 100%;
+  max-width: 2400px;
+  margin-inline: auto;
+  padding-inline: clamp(10px, 1.4vw, 24px);
+}
+
+.builder-arena {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(8px, 0.9vw, 14px);
+  align-items: start;
+}
+
+@media (min-width: 768px) and (max-width: 1179px) {
+  .builder-arena {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .builder-arena-center {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+
+@media (min-width: 1180px) {
+  .builder-arena {
+    grid-template-columns:
+      minmax(215px, clamp(225px, 16vw, 315px))
+      minmax(0, 1fr)
+      minmax(250px, clamp(260px, 19vw, 355px));
+  }
+}
+
+.hex-board-container {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.hex-board-grid {
+  --hex-gap: clamp(3px, 0.55cqi, 7px);
+  --hex-w: clamp(38px, min(12.2cqi, 13.5vh), 114px);
+  --hex-h: calc(var(--hex-w) * 1.12);
+}
+
+.hex-row-odd {
+  margin-left: calc(var(--hex-w) / 2 + var(--hex-gap) / 2);
+}
+
+.utility-grid-wrap {
+  container-type: inline-size;
+}
+
+.utility-label-compact {
+  display: none;
+}
+
+@container (max-width: 265px) {
+  .utility-label-full {
+    display: none;
+  }
+  .utility-label-compact {
+    display: inline;
+  }
+}
+
+.builder-tray-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(8px, 0.9vw, 14px);
+}
+
+@media (min-width: 1024px) {
+  .builder-tray-grid {
+    grid-template-columns: 1.35fr 1fr;
+    min-height: clamp(220px, 28dvh, 360px);
+  }
+}
+
+.tray-unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  gap: 4px;
+}
+
+.chat-lane {
+  max-width: clamp(760px, 68vw, 1180px);
+  margin-inline: auto;
+  width: 100%;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

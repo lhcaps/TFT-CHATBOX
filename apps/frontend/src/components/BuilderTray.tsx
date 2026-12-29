@@ -30,7 +30,6 @@ const COST_RING: Record<number, string> = {
   7: 'border-amber-accent',
 };
 
-// Strictly 3 DOM nodes per champion tile to keep Basic mode < 1,000 live DOM nodes
 const UnitTile = memo(function UnitTile({
   unit,
   lang,
@@ -47,7 +46,7 @@ const UnitTile = memo(function UnitTile({
       draggable
       onDragStart={(e) => e.dataTransfer.setData('application/x-tft-unit', unit.id)}
       onClick={() => onClick(unit.id)}
-      title={`${name} (${unit.cost}c · ${unit.traits.join(', ')})`}
+      title={`${name} (${unit.cost}g · ${(lang === 'vi' ? unit.viTraits : unit.traits).join(', ')})`}
       className={`flex flex-col items-center p-0.5 rounded border bg-canvas hover:bg-elevated transition-colors duration-100 cursor-pointer ${COST_RING[unit.cost] ?? 'border-border'}`}
     >
       <img
@@ -66,7 +65,6 @@ const UnitTile = memo(function UnitTile({
   );
 });
 
-// Strictly 2 DOM nodes per item tile to keep DOM ultra-lean
 const ItemTile = memo(function ItemTile({
   item,
   lang,
@@ -105,7 +103,6 @@ const ItemTile = memo(function ItemTile({
   );
 });
 
-// Order items in practical TFT role priority: Tank, Support, Flex, AD, AP, Mana, Fighter, Components
 function classifyItemBucket(item: Set19ItemFull): number {
   const id = item.id;
   if (item.tier === 'component') return 7;
@@ -148,7 +145,8 @@ export function BuilderTray({
       return (
         normalizeQuery(c.displayName).includes(q) ||
         normalizeQuery(c.viName).includes(q) ||
-        c.traits.some((t) => normalizeQuery(t).includes(q))
+        c.traits.some((t) => normalizeQuery(t).includes(q)) ||
+        c.viTraits.some((t) => normalizeQuery(t).includes(q))
       );
     });
   }, [index, unitSearch, costFilter, traitFilter]);
@@ -178,7 +176,6 @@ export function BuilderTray({
     });
   }, [index, activeRightTab, rightSearch]);
 
-  // Cap initial rendered Augments to 36 until user searches
   const augList = useMemo(() => {
     if (activeRightTab !== 'augment') return [];
     const q = normalizeQuery(rightSearch);
@@ -196,11 +193,11 @@ export function BuilderTray({
   const hlSet = useMemo(() => new Set(utilityHighlightIds), [utilityHighlightIds]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-2.5 contain-box">
+    <div className="builder-tray-grid contain-box">
       {/* Left: Champions Tray */}
-      <section className="rounded-lg border border-border bg-surface p-2.5 space-y-2 min-w-0">
+      <section className="rounded-lg border border-border bg-surface p-2.5 flex flex-col gap-2 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative flex-1 min-w-[130px]">
+          <div className="relative flex-1 min-w-[120px]">
             <Search className="w-3 h-3 text-ink-muted absolute left-2 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
             <input
               type="text"
@@ -222,7 +219,7 @@ export function BuilderTray({
                     : 'border-border bg-canvas text-ink-muted hover:text-ink'
                 }`}
               >
-                {c === 'all' ? 'All' : `${c}c`}
+                {c === 'all' ? 'All' : `${c}g`}
               </button>
             ))}
           </div>
@@ -232,13 +229,13 @@ export function BuilderTray({
               onClick={onClearTraitFilter}
               className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
             >
-              <span>{traitFilter}</span>
+              <span>{lang === 'vi' ? (index.traitsByName.get(traitFilter.toLowerCase())?.viName ?? traitFilter) : traitFilter}</span>
               <X className="w-2.5 h-2.5" strokeWidth={2} />
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 lg:grid-cols-9 xl:grid-cols-10 gap-1 max-h-48 overflow-y-auto pr-0.5">
+        <div className="tray-unit-grid flex-1 min-h-0 max-h-[clamp(192px,26dvh,320px)] overflow-y-auto pr-0.5">
           {filteredUnits.map((u) => (
             <UnitTile key={u.id} unit={u} lang={lang} onClick={onQuickAddUnit} />
           ))}
@@ -246,7 +243,7 @@ export function BuilderTray({
       </section>
 
       {/* Right: Items (and Augments in Pro mode only - never mounts inactive tabs) */}
-      <section className="rounded-lg border border-border bg-surface p-2.5 space-y-2 min-w-0">
+      <section className="rounded-lg border border-border bg-surface p-2.5 flex flex-col gap-2 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           {density === 'pro' ? (
             <div className="flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -306,7 +303,7 @@ export function BuilderTray({
         </div>
 
         {activeRightTab === 'standard' && (
-          <div className="flex flex-wrap gap-1 max-h-48 overflow-y-auto pr-0.5">
+          <div className="flex flex-wrap content-start gap-1 max-h-[clamp(192px,26dvh,320px)] overflow-y-auto pr-0.5">
             {orderedStandardAndComps.map((it) => (
               <ItemTile
                 key={it.id}
@@ -321,7 +318,7 @@ export function BuilderTray({
         )}
 
         {(activeRightTab === 'emblem' || activeRightTab === 'artifact' || activeRightTab === 'radiant') && (
-          <div className="flex flex-wrap gap-1 max-h-48 overflow-y-auto pr-0.5">
+          <div className="flex flex-wrap content-start gap-1 max-h-[clamp(192px,26dvh,320px)] overflow-y-auto pr-0.5">
             {proItems.map((it) => (
               <ItemTile
                 key={it.id}
@@ -336,7 +333,7 @@ export function BuilderTray({
         )}
 
         {activeRightTab === 'augment' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-48 overflow-y-auto pr-0.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-[clamp(192px,26dvh,320px)] overflow-y-auto pr-0.5">
             {augList.map((a) => (
               <button
                 key={a.id}

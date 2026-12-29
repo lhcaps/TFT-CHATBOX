@@ -1,7 +1,12 @@
 import React, { memo, useState } from 'react';
 import { ArrowRightLeft, BookOpen, X } from 'lucide-react';
 import type { UiLang } from '../api/types';
+import { sellUnitGold } from '../builder/benchEngine';
 import type { BuilderIndex, HexUnit, PositioningWarning } from '../builder/boardRules';
+import {
+  POSITIONING_PRESETS,
+  type PositioningPresetId,
+} from '../builder/positioningEngine';
 import { getRecommendedItemsForUnit, type PlaybookUnitSlot } from '../builder/set19Playbooks';
 
 interface HexBoardProps {
@@ -14,10 +19,13 @@ interface HexBoardProps {
   onCancelArm: () => void;
   onDropUnit: (unitId: string, row: number, col: number) => void;
   onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  onMoveBenchToHex?: (benchIdx: number, row: number, col: number) => void;
   onRemoveHex: (row: number, col: number) => void;
+  onSetStar: (row: number, col: number, star: 1 | 2 | 3 | 4) => void;
   onEquipItem: (row: number, col: number, itemId: string) => void;
   onUnequipItem: (row: number, col: number, itemIdx: number) => void;
   onTransferItems: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  onApplyPreset: (preset: PositioningPresetId) => void;
   onInspectInCodex: (query: string) => void;
   onApplyStage?: () => void;
   stageNum?: string;
@@ -30,6 +38,13 @@ const COST_FILL: Record<number, string> = {
   4: 'oklch(0.54 0.12 325)',
   5: 'oklch(0.70 0.14 72)',
   7: 'oklch(0.78 0.145 72)',
+};
+
+const STAR_COLOR: Record<number, string> = {
+  1: 'text-ink-muted',
+  2: 'text-[oklch(0.80_0.06_240)]',
+  3: 'text-amber-accent',
+  4: 'text-[oklch(0.84_0.095_315)]',
 };
 
 interface HexCellProps {
@@ -45,7 +60,7 @@ interface HexCellProps {
   onDragStartHex: (e: React.DragEvent, row: number, col: number) => void;
   onDragOverHex: (e: React.DragEvent) => void;
   onDropOnHex: (e: React.DragEvent, row: number, col: number) => void;
-  onClickHex: (row: number, col: number) => void;
+  onClickHex: (e: React.MouseEvent, row: number, col: number) => void;
   onRemove: (row: number, col: number) => void;
 }
 
@@ -67,15 +82,14 @@ const HexCell = memo(function HexCell({
 }: HexCellProps) {
   const unit = placed ? index.unitsById.get(placed.unitId) : null;
   const ghostUnit = !unit && ghost ? index.unitsById.get(ghost.unitId) : null;
+  const star = placed?.star ?? 1;
   const borderBg = unit
     ? COST_FILL[unit.cost] ?? COST_FILL[1]
-    : isArmedTarget
+    : isArmedTarget || isSelected
       ? 'oklch(0.76 0.145 72)'
-      : isSelected
-        ? 'oklch(0.76 0.145 72)'
-        : ghostUnit
-          ? 'oklch(0.55 0.08 72 / 0.55)'
-          : 'oklch(0.285 0.012 255)';
+      : ghostUnit
+        ? 'oklch(0.55 0.08 72 / 0.55)'
+        : 'oklch(0.285 0.012 255)';
 
   return (
     <div
@@ -85,7 +99,7 @@ const HexCell = memo(function HexCell({
       onDragStart={unit ? (e) => onDragStartHex(e, row, col) : undefined}
       onDragOver={onDragOverHex}
       onDrop={(e) => onDropOnHex(e, row, col)}
-      onClick={() => onClickHex(row, col)}
+      onClick={(e) => onClickHex(e, row, col)}
       onContextMenu={(e) => {
         if (unit) {
           e.preventDefault();
@@ -94,15 +108,13 @@ const HexCell = memo(function HexCell({
       }}
       title={
         unit
-          ? `${lang === 'vi' ? unit.viName : unit.displayName} (${unit.cost}c · R${unit.stats.range})`
+          ? `${lang === 'vi' ? unit.viName : unit.displayName} ${star}★ (${unit.cost}g · R${unit.stats.range})`
           : ghostUnit
             ? `Ghost: ${lang === 'vi' ? ghostUnit.viName : ghostUnit.displayName}`
             : `r${row}c${col}`
       }
     >
-      <div
-        className="w-[calc(100%-3px)] h-[calc(100%-3px)] hex-clip bg-canvas relative flex items-center justify-center overflow-hidden"
-      >
+      <div className="w-[calc(100%-3px)] h-[calc(100%-3px)] hex-clip bg-canvas relative flex items-center justify-center overflow-hidden">
         {unit && (
           <img
             src={unit.icon}
@@ -127,15 +139,22 @@ const HexCell = memo(function HexCell({
         )}
       </div>
 
-      {/* Warning dot for melee-back / ranged-front */}
+      {/* Single-node star pip along top edge */}
+      {unit && star >= 1 && (
+        <span
+          className={`absolute top-[7%] left-1/2 -translate-x-1/2 text-[9px] leading-none font-mono tracking-tighter pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)] ${STAR_COLOR[star] ?? STAR_COLOR[1]}`}
+        >
+          {'★'.repeat(star)}
+        </span>
+      )}
+
       {warning && (
         <span
           title={lang === 'vi' ? warning.msgVi : warning.msgEn}
-          className="absolute top-[14%] right-[20%] w-2 h-2 rounded-full bg-warn border border-canvas pointer-events-none"
+          className="absolute top-[16%] right-[19%] w-2 h-2 rounded-full bg-warn border border-canvas pointer-events-none"
         />
       )}
 
-      {/* Hover remove button */}
       {unit && (
         <button
           type="button"
@@ -144,13 +163,12 @@ const HexCell = memo(function HexCell({
             onRemove(row, col);
           }}
           aria-label={`Remove ${unit.displayName}`}
-          className="opacity-0 group-hover:opacity-100 absolute top-[8%] left-[18%] w-4 h-4 rounded-full bg-canvas border border-border-strong text-ink flex items-center justify-center hover:text-danger transition-opacity duration-100 cursor-pointer"
+          className="opacity-0 group-hover:opacity-100 absolute top-[12%] left-[16%] w-4 h-4 rounded-full bg-canvas border border-border-strong text-ink flex items-center justify-center hover:text-danger transition-opacity duration-100 cursor-pointer"
         >
           <X className="w-2.5 h-2.5" strokeWidth={2} />
         </button>
       )}
 
-      {/* Up to 3 equipped item icons on bottom edge */}
       {placed && placed.itemIds.length > 0 && (
         <div className="absolute bottom-[9%] left-1/2 -translate-x-1/2 flex items-center gap-[1px] pointer-events-none">
           {placed.itemIds.map((iid, idx) => {
@@ -184,10 +202,13 @@ export function HexBoard({
   onCancelArm,
   onDropUnit,
   onMoveHex,
+  onMoveBenchToHex,
   onRemoveHex,
+  onSetStar,
   onEquipItem,
   onUnequipItem,
   onTransferItems,
+  onApplyPreset,
   onInspectInCodex,
   onApplyStage,
   stageNum,
@@ -197,10 +218,8 @@ export function HexBoard({
 
   const unitMap = new Map<string, HexUnit>();
   for (const u of units) unitMap.set(`${u.row},${u.col}`, u);
-
   const ghostMap = new Map<string, PlaybookUnitSlot>();
   for (const g of ghostSlots) ghostMap.set(`${g.row},${g.col}`, g);
-
   const warnMap = new Map<string, PositioningWarning>();
   for (const w of warnings) warnMap.set(`${w.row},${w.col}`, w);
 
@@ -209,12 +228,15 @@ export function HexBoard({
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const handleDragOverHex = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
+  const handleDragOverHex = (e: React.DragEvent) => e.preventDefault();
 
   const handleDropOnHex = (e: React.DragEvent, row: number, col: number) => {
     e.preventDefault();
+    const benchRaw = e.dataTransfer.getData('application/x-bench-move');
+    if (benchRaw !== '' && onMoveBenchToHex) {
+      onMoveBenchToHex(Number(benchRaw), row, col);
+      return;
+    }
     const moveRaw = e.dataTransfer.getData('application/x-hex-move');
     if (moveRaw) {
       const [fr, fc] = moveRaw.split(',').map(Number);
@@ -227,16 +249,20 @@ export function HexBoard({
       return;
     }
     const itemId = e.dataTransfer.getData('application/x-tft-item');
-    if (itemId) {
-      onEquipItem(row, col, itemId);
-    }
+    if (itemId) onEquipItem(row, col, itemId);
   };
 
-  const handleClickHex = (row: number, col: number) => {
+  const handleClickHex = (e: React.MouseEvent, row: number, col: number) => {
     const key = `${row},${col}`;
     const placed = unitMap.get(key);
     const ghost = ghostMap.get(key);
 
+    if (e.shiftKey && placed) {
+      const cur = placed.star ?? 1;
+      const next = (cur >= 3 ? 1 : cur + 1) as 1 | 2 | 3 | 4;
+      onSetStar(row, col, next);
+      return;
+    }
     if (armedItemId && placed) {
       onEquipItem(row, col, armedItemId);
       return;
@@ -265,9 +291,10 @@ export function HexBoard({
   const transferTargets = selectedCoord
     ? units.filter((u) => !(u.row === selectedCoord.row && u.col === selectedCoord.col))
     : [];
+  const starOptions: Array<1 | 2 | 3 | 4> = selectedUnit && selectedUnit.cost <= 2 ? [1, 2, 3, 4] : [1, 2, 3];
 
   return (
-    <div className="flex flex-col items-center gap-2 contain-box">
+    <div className="flex flex-col items-center gap-2 contain-box w-full">
       {armedItemId && (
         <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-amber-border bg-amber-soft text-[11px] text-amber-accent">
           <span>
@@ -281,18 +308,9 @@ export function HexBoard({
         </div>
       )}
 
-      {/* Responsive 4x7 Hex Grid */}
-      <div className="w-full overflow-x-auto pb-1 flex justify-center">
-        <div
-          className="inline-flex flex-col py-1 px-1"
-          style={
-            {
-              '--hex-w': 'clamp(42px, 5.1vw, 64px)',
-              '--hex-h': 'calc(var(--hex-w) * 1.12)',
-              '--hex-gap': '3px',
-            } as React.CSSProperties
-          }
-        >
+      {/* Fluid container-query 4x7 Hex Grid */}
+      <div className="hex-board-container overflow-x-auto pb-1 flex justify-center">
+        <div className="hex-board-grid inline-flex flex-col py-1 px-1">
           {[0, 1, 2, 3].map((row) => (
             <div key={row} className={`hex-row ${row % 2 === 1 ? 'hex-row-odd' : ''}`}>
               {[0, 1, 2, 3, 4, 5, 6].map((col) => {
@@ -328,18 +346,30 @@ export function HexBoard({
         </div>
       </div>
 
-      {/* Subtle Apply Stage button when Ghost Hexes are displayed */}
-      {ghostSlots.length > 0 && onApplyStage && (
-        <button
-          type="button"
-          onClick={onApplyStage}
-          className="px-3 py-1 rounded border border-amber-border bg-amber-soft text-amber-accent text-[11px] font-mono hover:bg-elevated active:scale-[0.97] transition-[transform,colors] duration-150 cursor-pointer"
-        >
-          {lang === 'vi' ? `Áp Dụng Vòng ${stageNum ?? ''}` : `Apply Stage ${stageNum ?? ''}`}
-        </button>
-      )}
+      {/* 6 One-Click Positioning Presets + Apply Stage */}
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        {POSITIONING_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            disabled={units.length === 0}
+            onClick={() => onApplyPreset(p.id)}
+            className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent hover:border-amber-border disabled:opacity-40 cursor-pointer"
+          >
+            {lang === 'vi' ? p.vi : p.en}
+          </button>
+        ))}
+        {ghostSlots.length > 0 && onApplyStage && (
+          <button
+            type="button"
+            onClick={onApplyStage}
+            className="px-2.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent text-[10.5px] font-mono hover:bg-elevated cursor-pointer"
+          >
+            {lang === 'vi' ? `Áp Dụng Vòng ${stageNum ?? ''}` : `Apply Stage ${stageNum ?? ''}`}
+          </button>
+        )}
+      </div>
 
-      {/* Positioning Warning Strip (only if any) */}
       {warnings.length > 0 && (
         <div className="text-[11px] text-warn font-mono text-center">
           {lang === 'vi' ? warnings[0].msgVi : warnings[0].msgEn}
@@ -347,9 +377,9 @@ export function HexBoard({
         </div>
       )}
 
-      {/* Compact solid-Obsidian unit popover when clicking a placed hex */}
+      {/* Solid-Obsidian unit popover w/ Star-Up, Scaling, Sell Gold, BIS & Transfer Items */}
       {selectedPlaced && selectedUnit && selectedCoord && (
-        <div className="w-full max-w-[460px] rounded-lg border border-border-strong bg-elevated p-2.5 space-y-2 text-xs">
+        <div className="w-full max-w-[500px] rounded-lg border border-border-strong bg-elevated p-2.5 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <img
@@ -362,8 +392,8 @@ export function HexBoard({
                 <span className="font-semibold text-ink truncate block">
                   {lang === 'vi' ? selectedUnit.viName : selectedUnit.displayName}
                 </span>
-                <span className="font-mono text-[10px] text-ink-muted">
-                  {selectedUnit.cost}c · {selectedUnit.role} · R{selectedUnit.stats.range}
+                <span className="font-mono text-[10px] text-ink-muted tabular-nums">
+                  {selectedUnit.cost}g · {selectedUnit.role} · R{selectedUnit.stats.range} · {lang === 'vi' ? 'Bán' : 'Sell'} {sellUnitGold(selectedUnit.cost, selectedPlaced.star ?? 1)}g
                 </span>
               </div>
             </div>
@@ -387,7 +417,35 @@ export function HexBoard({
             </div>
           </div>
 
-          {/* Equipped items (click to unequip) */}
+          {/* Star-Up selector (1★..3★, +4★ for 1g/2g) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
+              {lang === 'vi' ? 'Cấp sao' : 'Star'}
+            </span>
+            <div className="inline-flex rounded border border-border bg-canvas p-0.5">
+              {starOptions.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => onSetStar(selectedCoord.row, selectedCoord.col, st)}
+                  className={`font-mono text-[10.5px] px-2 py-0.5 rounded cursor-pointer ${
+                    (selectedPlaced.star ?? 1) === st
+                      ? 'bg-amber-soft text-amber-accent font-semibold'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {st}★
+                </button>
+              ))}
+            </div>
+            {selectedUnit.abilityScaling[0] && (
+              <span className="font-mono text-[10px] text-amber-accent tabular-nums">
+                {selectedUnit.abilityScaling[0].label}: {selectedUnit.abilityScaling[0].values}
+              </span>
+            )}
+          </div>
+
+          {/* Equipped items */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
               {lang === 'vi' ? 'Đang cầm' : 'Equipped'}
@@ -413,7 +471,7 @@ export function HexBoard({
             )}
           </div>
 
-          {/* 3 Recommended Items (1-click equip) */}
+          {/* 3 Recommended Items */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
               {lang === 'vi' ? 'Đề xuất' : 'BIS'}
@@ -435,7 +493,7 @@ export function HexBoard({
             })}
           </div>
 
-          {/* Transfer Items -> another unit on board */}
+          {/* Transfer Items */}
           {selectedPlaced.itemIds.length > 0 && transferTargets.length > 0 && (
             <div className="pt-1.5 border-t border-border/70">
               {!transferMode ? (

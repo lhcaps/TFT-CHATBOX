@@ -142,7 +142,7 @@ export const DEMO_CITATIONS: Record<string, Citation> = {
     id: 'cit-1',
     source: 'set19_full_demo.json',
     heading: 'CommunityDragon > Set 19 Prismatic Tour (EN + VI)',
-    text: 'Official bilingual client data joined by apiName: 94 champions (15x1c, 18x2c, 16x3c, 22x4c, 19x5c, 4x7c), 50 traits with rosters & breakpoint effects, 158 items (10 components, 52 combined, 44 radiants, 31 artifacts, 21 emblems), and 391 augments.',
+    text: 'Official bilingual client data joined by apiName: 94 champions (15x1g, 18x2g, 16x3g, 22x4g, 19x5g, 4x7g), 50 traits with rosters & breakpoint effects, 158 items (10 components, 52 combined, 44 radiants, 31 artifacts, 21 emblems), and 391 augments.',
     score: 0.96,
   },
   mechanics: {

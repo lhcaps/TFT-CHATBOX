@@ -77,7 +77,7 @@ export function Composer({
           id: `u-${c.id}`,
           kind: 'unit',
           title: name,
-          sub: `${c.cost}c · ${c.traits[0] ?? ''}`,
+          sub: `${c.cost}g · ${c.traits[0] ?? ''}`,
           icon: c.icon,
           query: lang === 'vi' ? `${name} build đồ gì?` : `${c.displayName} stats and build`,
         },
@@ -196,7 +196,7 @@ export function Composer({
 
   return (
     <div className="shrink-0 border-t border-border bg-sidebar px-3 sm:px-6 py-3">
-      <div className="max-w-3xl mx-auto relative">
+      <div className="chat-lane relative">
         {/* Composer Autocomplete Dropdown */}
         {acOpen && suggestions.length > 0 && (
           <div

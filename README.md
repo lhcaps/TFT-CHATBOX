@@ -21,7 +21,7 @@
 |---|---|---|
 | **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
 | **`Coach`** | Situational decision engine | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). Scores Set 19 lines into `PRIMARY`, `OPTION 2`, `PIVOT FALLBACK`, and `Risk` trade-offs in EN or VI. |
-| **`Builder`** (default) | Ultra-light 4×7 Hex Planner + Slam Engine | Pure CSS `clip-path` staggered 4×7 hex grid (0 KB DnD libs, `622` initial DOM nodes in Basic mode, `0` blur), **10 verified Stage 2–5 playbooks** with Ghost Hexes & `Apply Stage`, **My Components -> Smart Slam & Carousel**, **`+1 Mốc` trait closer**, **Utility scanner** (`Giảm Giáp / Giảm Kháng / Vết Thương Sâu`), native-trait Emblem guard, `Item Transfer`, `Undo (Ctrl+Z)`, `#b=...` share link, `Basic | Pro` density (`Pro` unlocks Emblems/Artifacts/Radiants & 391 Augments capped at 36), and **Floating Challenger Coach bubble**. |
+| **`Builder`** (default) | Fluid 4×7 Hex Planner + Match Journal (`375px–2560px`) | Pure CSS `clip-path` staggered 4×7 hex grid (0 KB DnD libs, `640` DOM in `Basic`, `777` w/ `Sổ Ván Đấu`, `0` blur), **Star-Up (`1★–4★`, `Shift+Click`)**, **10 verified Stage 2–5 playbooks**, **Smart Slam & Carousel**, **`+1 Mốc` trait closer**, **Utility scanner**, **`Sổ Ván Đấu` (`Match Mode`)** (HP/Gold/Set 10+ Streak/XP/Lives Left/Verdict, **9-slot Bench** + auto-merge + sell-for-interest solver + **Exact Binomial Roll Odds** w/ `7g` guard), **6 Positioning Presets**, Enemy Counter-Coach & manual post-game/VOD screenshot hook (honest `DEMO` notice; optional Ollama vision in `LOCAL`). |
 
 > **Backend API Compatibility:** Internal `/api/chat` contract keeps `mode: 'normal' | 'rag' | 'coach'` intact. When `LOCAL` mode is active, a compact `Direct LLM` toggle beside the Composer exposes raw Ollama free-chat without taking a top-level tab slot.
 
@@ -31,14 +31,14 @@
 
 | Dataset Dimension | Verified Count | Source |
 |---|---|---|
-| **Champions** | **94** (`15×1c, 18×2c, 16×3c, 22×4c, 19×5c, 4×7c`) incl. dual Akali (`akali_kda`, `akali_true_damage`) | CDragon `en_us.json` + `vi_vn.json` (joined by `apiName`) |
+| **Champions** | **94** (`15×1g, 18×2g, 16×3g, 22×4g, 19×5g, 4×7g`) incl. dual Akali (`akali_kda`, `akali_true_damage`) | CDragon `en_us.json` + `vi_vn.json` (joined by `apiName`) |
 | **Core Stats & Scaling** | **0 nulls** (`armor`, `mr`, `ad`, `attackSpeed`, `mana`, `range`, `critChance`); resolved `1★–4★` ability scaling | [`set19_full_demo.json`](./apps/frontend/public/data/set19_full_demo.json) (**662.0 KiB**, lazy-loaded) |
 | **Traits** | **50** (13 Bands, 14 Classes, 21 Solo Artists, 2 Systems) w/ per-breakpoint effects & unit rosters | CDragon `en_us.json` + `vi_vn.json` |
 | **Items** | **158** (`10` components · `52` combined · `44` radiants · `31` artifacts · `21` emblems) | Reverse-craft matrix & `21/21` emblem trait links |
 | **Augments** | **391** (incl. `9` Prismatic Tour & `7` Hero augments) | CDragon `DA_` namespace |
 | **Champion Unlocks** | **32 / 32** EN + VI quests + reverse `Catalyst -> Unlocks` links | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
 | **Prismatic Tour Quests** | **5 / 5** (Heartsteel, Ionic Spark, K/DA, Pentakill, True Damage) | EN + VI |
-| **Official Icons** | Live CDragon PNGs via `<GameIcon>` with clean monogram fallback | `120 / 120` loaded in Builder, `0` fallbacks |
+| **Official Icons** | Live CDragon PNGs via `<GameIcon>` with clean monogram fallback | Verified HTTP 200 on `raw.communitydragon.org` |
 
 ---
 
@@ -66,10 +66,11 @@ flowchart LR
 
 | Check | Result | Evidence |
 |---|---|---|
-| **Set 19 Backend Suite (`pytest`)** | **27 / 27 PASS** (0.60s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
+| **Set 19 Backend Suite (`pytest`)** | **28 / 28 PASS** (0.57s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
+| **Pure-TS Builder Engine Tests** | **7 / 7 PASS** (391 augs, Econ/Streak, Binomial Roll Odds, Bench Merge/Sell, 6 Presets, Hash Codec) | [`runBuilderTests.ts`](./apps/frontend/src/builder/runBuilderTests.ts) |
 | **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, JS `558.51 kB` (`169.70 kB` gzip), CSS `45.46 kB` (`8.52 kB` gzip), `0 KB` DnD libs | [`apps/frontend/`](./apps/frontend) |
-| **Builder v2 Perf & CDP QA (4 breakpoints)** | **DOM `622` initial (`834` w/ Coach), `6.4 ms` clicks, `125/125` icons OK, `0` errors/overflow** (`1440/1280/768/375px`) | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, JS `603.09 kB` (`183.97 kB` gzip), CSS `50.70 kB` (`9.57 kB` gzip), `0 KB` DnD libs | [`apps/frontend/`](./apps/frontend) |
+| **Fluid 6-Viewport CDP QA** | **DOM `640` (`Basic`) / `777` (`Sổ Ván Đấu`), `0` overflow/errors/blur/`1c..7c` leaks** (`2560/1920/1440/1280/768/375px`) | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **n8n workflow JSON validation** | **4 / 4 valid**, 0 duplicate keys | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Secret audit (`git log -p -- infra/.env`)** | **0 real secrets leaked**; `infra/.env` untracked | Repo hygiene pass |
 

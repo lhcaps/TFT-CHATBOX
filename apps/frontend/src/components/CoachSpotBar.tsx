@@ -59,7 +59,7 @@ export function CoachSpotBar({
 
   return (
     <div className="shrink-0 border-t border-border bg-sidebar/90 px-3 sm:px-6 py-2">
-      <div className="max-w-3xl mx-auto">
+      <div className="chat-lane">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"

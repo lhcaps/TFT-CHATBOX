@@ -213,3 +213,44 @@ def test_builder_playbooks_and_slam_ids_exist_in_full_demo(full_demo):
             assert iid in item_ids, f"Broken slam itemId '{iid}' in itemSlamEngine.ts"
 
 
+@pytest.mark.asyncio
+async def test_chat_request_image_base64_and_build_messages(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+    from app.models import ChatRequest
+    from app.routes import chat as chat_route
+
+    # Validation accepts optional base64 payload (with or without data URL prefix)
+    req = ChatRequest(
+        session_id="test_session_1234",
+        message="Review this final board",
+        mode="coach",
+        image_base64="data:image/jpeg;base64,ZmFrZV9qcGVnX2J5dGVz",
+    )
+    assert req.image_base64 is not None
+
+    # Rejects oversized payloads over max_length=2_500_000
+    with pytest.raises(Exception):
+        ChatRequest(session_id="test_session_1234", message="x", image_base64="a" * 2_500_001)
+
+    # build_messages attaches raw base64 under user_msg["images"]
+    fake_repo = MagicMock()
+    fake_repo.get_recent = AsyncMock(return_value=[])
+    monkeypatch.setattr(chat_route, "get_pool", AsyncMock(return_value=MagicMock()))
+    monkeypatch.setattr(chat_route, "MessageRepository", lambda _pool: fake_repo)
+
+    msgs = await chat_route.build_messages(
+        session_id="test_session_1234",
+        user_message="Review this board",
+        mode="normal",
+        image_base64="data:image/jpeg;base64,ZmFrZV9qcGVnX2J5dGVz",
+    )
+    assert msgs[-1]["role"] == "user"
+    assert msgs[-1]["images"] == ["ZmFrZV9qcGVnX2J5dGVz"]
+
+    # _strip_images_from_messages removes images cleanly for non-vision fallback
+    stripped = chat_route._strip_images_from_messages(msgs)
+    assert "images" not in stripped[-1]
+    assert stripped[-1]["content"] == "Review this board"
+
+
+

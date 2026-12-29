@@ -510,7 +510,7 @@ function findTraitPartners(champ: Set19ChampionFull, data: Set19FullData, lang: 
     const sb = b.traits.filter((t) => champ.traits.includes(t)).length;
     return sb !== sa ? sb - sa : b.cost - a.cost;
   });
-  return partners.slice(0, 4).map((p) => `${lang === 'vi' ? p.viName : p.displayName} (${p.cost}c)`);
+  return partners.slice(0, 4).map((p) => `${lang === 'vi' ? p.viName : p.displayName} (${p.cost}g)`);
 }
 
 function formatChampionComparison(a: Set19ChampionFull, b: Set19ChampionFull, lang: UiLang, data: Set19FullData): DemoResponsePlan {
@@ -518,7 +518,7 @@ function formatChampionComparison(a: Set19ChampionFull, b: Set19ChampionFull, la
   const bName = lang === 'vi' ? b.viName : b.displayName;
   const header = lang === 'vi'
     ? `So sánh chỉ số **${aName}** (${a.cost}-tiền) và **${bName}** (${b.cost}-tiền) tại Patch 19.2b [1][2]:`
-    : `Side-by-side Patch 19.2b comparison: **${aName}** (${a.cost}c) vs **${bName}** (${b.cost}c) [1][2]:`;
+    : `Side-by-side Patch 19.2b comparison: **${aName}** (${a.cost}g) vs **${bName}** (${b.cost}g) [1][2]:`;
 
   const lines = [
     header,
@@ -799,7 +799,7 @@ function buildDemoReply(
         lines.push(`- **${lang === 'vi' ? 'Mẹo mở khóa' : 'Unlock tip'}:** ${lang === 'vi' ? c.unlock.tipVi : c.unlock.tip}`);
       }
       if (c.unlocksUnits && c.unlocksUnits.length > 0) {
-        const list = c.unlocksUnits.map((u) => `**${lang === 'vi' ? u.viName : u.name}** (${u.cost}c)`).join(', ');
+        const list = c.unlocksUnits.map((u) => `**${lang === 'vi' ? u.viName : u.name}** (${u.cost}g)`).join(', ');
         lines.push(
           lang === 'vi'
             ? `- **Tướng mở khóa liên quan:** ${c.viName} là điều kiện mở khóa cho ${list} [2].`
@@ -890,12 +890,12 @@ function buildDemoReply(
     const lines = lang === 'vi'
       ? [
           `**Patch 19.2b** (${p192b.date}, hotfix): chỉ giảm sức mạnh đúng 2 tướng 2-tiền [1][2]:`,
-          '- **Annie (2c):** Giáp kỹ năng giảm `325/375/525 -> 300/350/475` (4★: `700`).',
-          '- **Jax (2c):** Sát thương đòn cường hóa giảm `200/300/480 -> 190/285/450` (4★: `765`).',
+          '- **Annie (2g):** Giáp kỹ năng giảm `325/375/525 -> 300/350/475` (4★: `700`).',
+          '- **Jax (2g):** Sát thương đòn cường hóa giảm `200/300/480 -> 190/285/450` (4★: `765`).',
           '',
           `Tóm tắt **Patch 19.2** (${p192.date}):`,
           '- **Buff đồ:** Mũ Thích Nghi kháng `30 -> 35`, Vuốt Rồng hồi `6% -> 9%`, Nanh Nashor tốc đánh `10% -> 15%`, Trái Tim Kiên Định máu `250 -> 300`.',
-          '- **Buff tướng 5c/7c:** Aphelios AD `60 -> 65`, Dr. Mundo Giáp/KP `60 -> 65`, Nunu giảm cast Disco `6 -> 5`, Smeech tăng sát thương & giáp.',
+          '- **Buff tướng 5g/7g:** Aphelios AD `60 -> 65`, Dr. Mundo Giáp/KP `60 -> 65`, Nunu giảm cast Disco `6 -> 5`, Smeech tăng sát thương & giáp.',
         ]
       : [
           `Verified **Patch 19.2b** (${p192b.date}, ${p192b.type}): ${p192b.summary} [1][2]`,

@@ -15,6 +15,7 @@ export interface HexUnit {
   unitId: string;
   row: number; // 0 (front) .. 3 (back)
   col: number; // 0 .. 6
+  star: 1 | 2 | 3 | 4;
   itemIds: string[];
 }
 
@@ -22,6 +23,7 @@ export interface BuilderSnapshot {
   stage: StageKey;
   level: number;
   units: HexUnit[];
+  bench?: Array<{ unitId: string; star: 1 | 2 | 3 | 4; itemIds: string[] } | null>;
   heldComponents: string[];
   augments: string[];
 }
@@ -63,7 +65,9 @@ export interface PositioningWarning {
 export interface BreakpointCloser {
   unit: Set19ChampionFull;
   closesTraits: string[];
+  closesTraitsVi: string[];
   secondaryTraits: string[];
+  secondaryTraitsVi: string[];
   score: number;
 }
 
@@ -308,10 +312,11 @@ export function findBreakpointClosers(
       if (!unit) continue;
       let rec = candidates.get(unit.id);
       if (!rec) {
-        const secondary = unit.traits
+        const secondaryObjs = unit.traits
           .map((tn) => index.traitsByName.get(tn.toLowerCase()))
-          .filter((t): t is Set19TraitFull => Boolean(t && t.id !== nt.trait.id && existingTraitIds.has(t.id)))
-          .map((t) => t.name);
+          .filter((t): t is Set19TraitFull => Boolean(t && t.id !== nt.trait.id && existingTraitIds.has(t.id)));
+        const secondary = secondaryObjs.map((t) => t.name);
+        const secondaryVi = secondaryObjs.map((t) => t.viName || t.name);
         let score = 0;
         if (unit.cost <= maxComfortCost) score += 20;
         else score -= 12;
@@ -322,13 +327,16 @@ export function findBreakpointClosers(
         rec = {
           unit,
           closesTraits: [],
+          closesTraitsVi: [],
           secondaryTraits: secondary,
+          secondaryTraitsVi: secondaryVi,
           score,
         };
         candidates.set(unit.id, rec);
       }
       if (!rec.closesTraits.includes(nt.trait.name)) {
         rec.closesTraits.push(nt.trait.name);
+        rec.closesTraitsVi.push(nt.trait.viName || nt.trait.name);
         rec.score += 18;
       }
     }
@@ -395,13 +403,25 @@ export function findAutoHex(
 }
 
 export function encodeBoardHash(snap: BuilderSnapshot): string {
-  const compact = {
+  const compact: {
+    s: StageKey;
+    l: number;
+    u: Array<[string, number, number, string[], number]>;
+    c: string[];
+    a: string[];
+    b?: Array<[number, string, number, string[]]>;
+  } = {
     s: snap.stage,
     l: snap.level,
-    u: snap.units.map((u) => [u.unitId, u.row, u.col, u.itemIds]),
+    u: snap.units.map((u) => [u.unitId, u.row, u.col, u.itemIds, u.star ?? 1]),
     c: snap.heldComponents,
     a: snap.augments,
   };
+  if (snap.bench && snap.bench.some(Boolean)) {
+    compact.b = snap.bench
+      .map((slot, idx) => (slot ? ([idx, slot.unitId, slot.star ?? 1, slot.itemIds] as [number, string, number, string[]]) : null))
+      .filter((x): x is [number, string, number, string[]] => x !== null);
+  }
   const json = JSON.stringify(compact);
   const bytes = new TextEncoder().encode(json);
   let bin = '';
@@ -420,9 +440,10 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
     const raw = JSON.parse(new TextDecoder().decode(bytes)) as {
       s?: string;
       l?: number;
-      u?: Array<[string, number, number, string[]]>;
+      u?: Array<[string, number, number, string[], number?]>;
       c?: string[];
       a?: string[];
+      b?: Array<[number, string, number?, string[]?]>;
     };
     const stage: StageKey =
       raw.s === 'stage2' || raw.s === 'stage3' || raw.s === 'stage4' || raw.s === 'stage5'
@@ -431,19 +452,33 @@ export function decodeBoardHash(hash: string, index: BuilderIndex): BuilderSnaps
     const level = Math.max(3, Math.min(10, Number(raw.l) || 4));
     const units: HexUnit[] = [];
     for (const row of raw.u ?? []) {
-      const [unitId, r, c, items] = row;
+      const [unitId, r, c, items, starRaw] = row;
       if (!index.unitsById.has(unitId)) continue;
       if (r < 0 || r > 3 || c < 0 || c > 6) continue;
       const validItems = (Array.isArray(items) ? items : [])
         .filter((iid) => index.itemsById.has(iid))
         .slice(0, 3);
-      units.push({ unitId, row: r, col: c, itemIds: validItems });
+      const star = (starRaw === 2 || starRaw === 3 || starRaw === 4 ? starRaw : 1) as 1 | 2 | 3 | 4;
+      units.push({ unitId, row: r, col: c, star, itemIds: validItems });
     }
     const heldComponents = (Array.isArray(raw.c) ? raw.c : [])
       .filter((cid) => index.itemsById.get(cid)?.tier === 'component')
       .slice(0, 8);
     const augments = (Array.isArray(raw.a) ? raw.a : []).slice(0, 3);
-    return { stage, level, units, heldComponents, augments };
+    let bench: BuilderSnapshot['bench'] = undefined;
+    if (Array.isArray(raw.b) && raw.b.length > 0) {
+      bench = Array.from({ length: 9 }, () => null);
+      for (const entry of raw.b) {
+        const [slotIdx, unitId, starRaw, items] = entry;
+        if (slotIdx < 0 || slotIdx > 8 || !index.unitsById.has(unitId)) continue;
+        const validItems = (Array.isArray(items) ? items : [])
+          .filter((iid) => index.itemsById.has(iid))
+          .slice(0, 3);
+        const star = (starRaw === 2 || starRaw === 3 || starRaw === 4 ? starRaw : 1) as 1 | 2 | 3 | 4;
+        bench[slotIdx] = { unitId, star, itemIds: validItems };
+      }
+    }
+    return { stage, level, units, heldComponents, augments, ...(bench ? { bench } : {}) };
   } catch {
     return null;
   }

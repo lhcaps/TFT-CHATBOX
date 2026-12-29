@@ -46,6 +46,11 @@ class ChatRequest(BaseModel):
         default=None,
         description="Filter chunks by entity type: 'champion', 'item', 'trait', 'augment', 'system'. Per RAG2-01.",
     )
+    image_base64: Optional[str] = Field(
+        default=None,
+        max_length=2_500_000,
+        description="Optional downscaled JPEG/PNG base64 screenshot for manual post-game/VOD review (Ollama multimodal models).",
+    )
     stream: bool = True
 
     @field_validator("session_id")

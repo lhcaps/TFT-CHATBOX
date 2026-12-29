@@ -9,7 +9,7 @@
 
 | Metric | Verified Count | Notes |
 |---|---|---|
-| **Champions** | **94** | Exact distribution: `15×1c, 18×2c, 16×3c, 22×4c, 19×5c, 4×7c` (Baron Nashor, Rakan, Smeech, Sona); dual Akali (`akali_kda`, `akali_true_damage`) |
+| **Champions** | **94** | Exact distribution: `15×1g, 18×2g, 16×3g, 22×4g, 19×5g, 4×7g` (Baron Nashor, Rakan, Smeech, Sona); dual Akali (`akali_kda`, `akali_true_damage`) |
 | **Core stats nulls** | **0** | `armor`, `mr`, `ad`, `attackSpeed`, `mana`, `range` non-null across all 94 units (`hp: null` only on 4 Riot-encoded special units: `sona`, `tibbers`, `locke`, `shyvana`) |
 | **Traits** | **50** | 13 Bands, 14 Classes, 21 Solo Artists, 2 Systems; per-breakpoint resolved effects (`Prodigy: (3) 3 Mana Regen`) and unit rosters (3 empty-roster shop/augment traits: `mystical_instrument`, `rising_star`, `superstar`) |
 | **Items** | **158** | `10` components + `52` combined + `44` radiants + `31` artifacts + `21` emblems (`21/21` emblems linked via `grantsTraitId`; `recurve_bow` maps to `12` reverse crafts) |
@@ -28,7 +28,8 @@
 | Check | Result |
 |---|---|
 | `export_demo_index.py` | **PASS** (exit 0, HTTP 200 spot-checks + leak assertions) |
-| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **27 / 27 PASS** (0.60s) — incl. `test_builder_playbooks_and_slam_ids_exist_in_full_demo` verifying 100% of unit/item/trait IDs across all 10 playbooks, `boardRules.ts`, and `itemSlamEngine.ts` |
+| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **28 / 28 PASS** (0.57s) — incl. `test_builder_playbooks_and_slam_ids_exist_in_full_demo` + `test_chat_request_image_base64_and_build_messages` |
+| `runBuilderTests.ts` (Pure-TS TFT Engines) | **7 / 7 PASS** — `augmentClassifier` (391 augs), `econEngine` (Set 10+ streak/interest/damage/XP), `rollOddsEngine` (Binomial + 7g guard), `benchEngine` (merge + sell-for-interest protections), `positioningEngine` (6 presets + `hp: null`), `boardRules` (hash codec w/ `star` + `bench`) |
 | Historical Set 17 smoke test (pre-migration baseline) | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, `1716.0s`, `gpu_available: false` recorded in [`smoke_test_results.json`](../apps/backend/scripts/smoke_test_results.json)) |
 | Supabase migrations `0001..0005` (`VECTOR(1024)`) | **PASS** — ready for `qwen3-embedding:0.6b` on a fresh DB |
 | n8n JSON strict parse (4 workflows) | **PASS** (0 duplicate keys) |
@@ -42,11 +43,13 @@
 | Check | Result |
 |---|---|
 | `tsc --noEmit` | **PASS** (exit 0) |
-| `vite build` | **PASS** (`index.html` 1.09 kB, CSS `45.46 kB / 8.52 kB gzip`, JS `558.51 kB / 169.70 kB gzip`, `dist/data/set19_full_demo.json` `677,847 bytes`) |
+| `vite build` | **PASS** (`index.html` 1.09 kB, CSS `50.70 kB / 9.57 kB gzip`, JS `603.09 kB / 183.97 kB gzip`, `dist/data/set19_full_demo.json` `677,847 bytes`) |
 | External DnD libraries | **0 KB** (native HTML5 DnD + 1-click/tap hybrid) |
 | `backdrop-filter: blur` on Builder/Coach | **0** (solid Obsidian surfaces) |
-| Live DOM node count (`Basic` mode) | **622** initial / **834** populated w/ open Coach bubble (hard gate `< 1,000`) |
+| Live DOM node count | **640** (`Basic` default, gate `< 1,000`) / **777** (`Sổ Ván Đấu` + 9-slot Bench ON, gate `< 1,150`) |
+| Cost-unit / template hygiene | **0** `1c..7c` UI leaks, **0** em dashes, **0** AI filler phrases |
 | Interaction timing (4 rapid clicks) | **6.4 ms** |
+| Stories 16–19 Features | **PASS** (`1g..7g` gold units, Champion Star-Up `1★..4★` + `Shift+Click`, `Sổ Ván Đấu` HP/gold/interest/Set 10+ streak/Win-Loss `2-1 -> 2-2 -> 2-3`, 9-slot Bench + `Bán` + `Gộp X★` + Roll Odds `%` w/ `Tranh 3 bản`, 6 Positioning Presets, Enemy Threat counter + `Áp dụng xếp bài`, manual VOD screenshot upload hook w/ honest `DEMO` Vision notice) |
 | Builder v2 Scenario A (VI, Basic) | **PASS** (`Elise` + `Bow/Tear/Vest` -> Playbook Strip `99%`, Smart Slam `Trượng Hư Vô` + `Đi chợ: Đai Khổng Lồ -> Áo Choàng Lửa`, `Áp Dụng Vòng 4`, deduped Traits, `+1 Mốc`, 3 Utility badges) |
 | Builder v2 Scenario B (Pro) | **PASS** (`Augments` capped at `36`, native-trait Emblem collision guard on `Elise`, `Item Transfer` toast, `Undo Ctrl+Z`, `#b=...` share hash 125 chars reload restoration) |
 | Builder v2 Scenario C (Floating Challenger Coach) | **PASS** (instant 3-line briefing `Đồ & Đi Chợ`, `Bàn & Tộc`, `Nhịp Vòng`, zero AI filler, live Q&A with rendered bold text) |
@@ -64,10 +67,12 @@
 | `1440×900` | `Codex` autocomplete (`malz`) | `1440 / 1440` | `>= 1` match | **PASS** |
 | `1440×900` | `Codex` 8 bilingual VI/EN prompts | `1440 / 1440` | up to `34 / 0` | **PASS** (Meta Comps, Recurve Bow reverse craft, Radiant Adaptive Helm, Malzahar Catalyst->Baron, K/DA roster, Prismatic Tour augments, Annie vs Jax, Aatrox out-of-set) |
 | `1440×900` | `Coach` (`demo-coach-desktop.png`) | `1440 / 1440` | `11 / 0` | **PASS** (`CoachSpotBar` `4-2 + Contested + Tear/Rod/Bow`, `PRIMARY / OPTION 2 / PIVOT FALLBACK / RISK`) |
-| `1440×900` | `Builder` (`demo-builder-desktop.png`) | `1440 / 1440` | `120 / 0` | **PASS** (`Baron Nashor` 3/3 equipped items, `Prodigy (3) 3 Mana Regen`, Unlock & Catalyst alerts, all 6 Component Totals, `Send to Coach ->` handoff) |
-| `1280×800` | Laptop `Codex` | `1280 / 1280` | `34 / 0` | **PASS** |
-| `768×1024` | Tablet `Codex` | `768 / 768` | `34 / 0` | **PASS** |
-| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | `34 / 0` | **PASS** (single-line placeholder, clean `CompCard` header with compact `Builder` button, zero overflow) |
+| `1440×900` | `Builder` (`demo-builder-desktop.png`, `Basic` + `Sổ Ván Đấu`) | `1440 / 1440` | `shellW: 1434`, `DOM 640 / 777` | **PASS** (100% VI traits, `1g..7g`, `Win -> 2-2`, `Loss -> 2-3`, 6 Positioning Presets, `Tranh 3 bản`, `Áp dụng xếp bài`, `0` console/JS errors) |
+| `2560×1440` | `Builder` Ultrawide (`demo-builder-2560.png`) | `2560 / 2560` | `shellW: 2400`, `DOM 783` | **PASS** (fluid 3-col arena, centered 9-slot Bench + `Bán`, 0 overflow) |
+| `1920×1080` | `Builder` FHD | `1920 / 1920` | `shellW: 1914`, `DOM 783` | **PASS** (`0` overflow, `0` `1c..7c` leaks) |
+| `1280×800` | `Builder` Laptop | `1280 / 1280` | `shellW: 1274`, `DOM 783` | **PASS** (`0` overflow, `0` `1c..7c` leaks) |
+| `768×1024` | `Builder` Tablet | `768 / 768` | `shellW: 762`, `DOM 783` | **PASS** (`0` overflow, `0` `1c..7c` leaks) |
+| `375×812` | Mobile (`demo-mobile.png`) | `375 / 375` | `shellW: 369`, `DOM 783` | **PASS** (clean stacked telemetry + traits + hex grid, zero overflow) |
 
 - **Console errors:** `0`
 - **Uncaught JS exceptions:** `0`

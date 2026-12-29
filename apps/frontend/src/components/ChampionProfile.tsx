@@ -75,7 +75,7 @@ export function ChampionProfile({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-sm text-ink truncate">{champion.name}</span>
               <span className={`font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded border tabular-nums ${costStyle}`}>
-                {champion.cost}c
+                {champion.cost}g
               </span>
               <span className="font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-secondary">
                 {champion.rawRole || ROLE_LABEL[champion.role] || champion.role}
@@ -209,7 +209,7 @@ export function ChampionProfile({
             >
               <GameIcon src={u.icon} alt={u.name} size="xs" tierRing="border-amber-border/40" />
               <span className="font-medium text-[11px]">{u.name}</span>
-              <span className="font-mono text-[10px] text-ink-muted tabular-nums">{u.cost}c</span>
+              <span className="font-mono text-[10px] text-ink-muted tabular-nums">{u.cost}g</span>
             </button>
           ))}
         </div>

@@ -51,9 +51,9 @@ export function ItemSlamPanel({
   };
 
   const utilBadges = [
-    { key: 'sunder', label: lang === 'vi' ? 'Giảm Giáp' : 'Sunder', data: utility.sunder },
-    { key: 'shred', label: lang === 'vi' ? 'Giảm Kháng' : 'Shred', data: utility.shred },
-    { key: 'wound', label: lang === 'vi' ? 'Vết Thương Sâu' : 'Wound', data: utility.wound },
+    { key: 'sunder', full: lang === 'vi' ? 'Giảm Giáp' : 'Sunder', compact: lang === 'vi' ? 'Giáp' : 'Sunder', data: utility.sunder },
+    { key: 'shred', full: lang === 'vi' ? 'Giảm Kháng' : 'Shred', compact: lang === 'vi' ? 'Kháng' : 'Shred', data: utility.shred },
+    { key: 'wound', full: lang === 'vi' ? 'Vết Thương Sâu' : 'Wound', compact: lang === 'vi' ? 'Chống Hồi' : 'Wound', data: utility.wound },
   ] as const;
 
   const uniqueUnits = Array.from(new Set(units.map((u) => u.unitId)))
@@ -64,9 +64,9 @@ export function ItemSlamPanel({
 
   return (
     <aside className="space-y-2.5 min-w-0">
-      {/* 3 Functional Utility Badges */}
-      <section className="rounded-lg border border-border bg-surface p-2">
-        <div className="grid grid-cols-3 gap-1">
+      {/* 3 Functional Utility Badges (equal-height, single-line w/ container query fallback) */}
+      <section className="rounded-lg border border-border bg-surface p-2 utility-grid-wrap">
+        <div className="grid grid-cols-3 items-stretch gap-1">
           {utilBadges.map((u) => (
             <button
               key={u.key}
@@ -78,16 +78,17 @@ export function ItemSlamPanel({
                 u.data.active
                   ? u.data.providers.join(', ')
                   : lang === 'vi'
-                    ? 'Bấm để lọc đồ bù thiếu'
-                    : 'Click to highlight fix items'
+                    ? `${u.full} - bấm để lọc đồ bù thiếu`
+                    : `${u.full} - click to highlight fix items`
               }
-              className={`px-1.5 py-1.5 rounded border text-[10px] font-mono leading-tight text-center transition-colors duration-150 cursor-pointer ${
+              className={`px-1.5 py-1.5 rounded border text-[10.5px] font-mono whitespace-nowrap flex items-center justify-center transition-colors duration-150 cursor-pointer ${
                 u.data.active
                   ? 'border-ok/45 bg-ok-soft text-ok font-semibold'
                   : 'border-border bg-canvas text-ink-muted hover:border-amber-border hover:text-amber-accent'
               }`}
             >
-              {u.label}
+              <span className="utility-label-full">{u.full}</span>
+              <span className="utility-label-compact">{u.compact}</span>
             </button>
           ))}
         </div>

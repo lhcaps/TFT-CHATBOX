@@ -8,6 +8,7 @@ export interface PlaybookUnitSlot {
   unitId: string;
   row: number;
   col: number;
+  star?: 1 | 2 | 3;
   isCarry?: boolean;
   items?: string[];
 }
@@ -480,8 +481,8 @@ export const SET19_PLAYBOOKS: Set19Playbook[] = [
       },
       stage4: {
         levelTarget: 'Lvl 8 @ 4-2',
-        planEn: 'Field 5 unique Beach Pop/Juggernaut at Lv7 for Zac; spread 1-4c costs for Taliyah.',
-        planVi: 'Đặt 5 Beach Pop/Juggernaut ở Cấp 7 mở Zac; rải đủ mốc 1-4c mở Taliyah.',
+        planEn: 'Field 5 unique Beach Pop/Juggernaut at Lv7 for Zac; spread 1-4g costs for Taliyah.',
+        planVi: 'Đặt 5 Beach Pop/Juggernaut ở Cấp 7 mở Zac; rải đủ mốc 1-4g mở Taliyah.',
         units: [
           { unitId: 'zac', row: 0, col: 3, items: ['warmog_s_armor', 'sunfire_cape'] },
           { unitId: 'renekton', row: 0, col: 2 },

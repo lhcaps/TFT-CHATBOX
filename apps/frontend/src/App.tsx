@@ -240,7 +240,7 @@ function AppInner() {
         }
         const hex = findAutoHex(unit, prev.units);
         if (!hex) return prev;
-        const nextUnits: HexUnit[] = [...prev.units, { unitId: champId, row: hex.row, col: hex.col, itemIds: [] }];
+        const nextUnits: HexUnit[] = [...prev.units, { unitId: champId, row: hex.row, col: hex.col, star: 1, itemIds: [] }];
         return {
           ...prev,
           level: Math.max(prev.level, Math.min(10, nextUnits.length)),
@@ -306,6 +306,7 @@ function AppInner() {
           unitId: uid,
           row: hex.row,
           col: hex.col,
+          star: 2,
           itemIds: isCarry ? carryItemIds.slice(0, 3) : [],
         });
       }

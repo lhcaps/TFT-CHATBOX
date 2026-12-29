@@ -60,7 +60,7 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
         .map((c) => ({
           id: c.id,
           title: lang === 'vi' ? c.viName : c.displayName,
-          sub: `${c.cost}c · ${c.role}`,
+          sub: `${c.cost}g · ${c.role}`,
           icon: c.icon,
           locked: Boolean(c.unlock),
           query: lang === 'vi' ? `${c.viName} build đồ gì?` : `${c.displayName} stats and build`,
@@ -81,7 +81,7 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
         .map((c) => ({
           id: c.id,
           title: lang === 'vi' ? c.viName : c.displayName,
-          sub: `${c.cost}c${c.unlock?.reqLevel ? ` · Lvl ${c.unlock.reqLevel}+` : ''}`,
+          sub: `${c.cost}g${c.unlock?.reqLevel ? ` · Lvl ${c.unlock.reqLevel}+` : ''}`,
           icon: c.icon,
           locked: true,
           query: lang === 'vi' ? `Cách mở khóa ${c.viName}` : `How to unlock ${c.displayName}`,
@@ -144,7 +144,7 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
 
   const subFilters: Array<{ id: string; label: string }> =
     openCat === 'units' || openCat === 'unlocks'
-      ? ['all', '1', '2', '3', '4', '5', '7'].map((c) => ({ id: c, label: c === 'all' ? 'All' : `${c}c` }))
+      ? ['all', '1', '2', '3', '4', '5', '7'].map((c) => ({ id: c, label: c === 'all' ? 'All' : `${c}g` }))
       : openCat === 'traits'
         ? [
             { id: 'all', label: 'All' },
@@ -174,7 +174,7 @@ export function EntityBrowseStrip({ data, lang, onSelectQuery }: EntityBrowseStr
 
   return (
     <div className="shrink-0 border-b border-border bg-sidebar/40 px-3 sm:px-6 py-1.5">
-      <div className="max-w-3xl mx-auto">
+      <div className="chat-lane">
         <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {(['units', 'traits', 'items', 'augments', 'unlocks', 'patch'] as BrowseCategory[]).map((cat) => {
             const active = openCat === cat;

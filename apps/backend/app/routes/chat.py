@@ -34,6 +34,19 @@ def _format_citations(chunks: list[dict]) -> list[dict]:
     ]
 
 
+def _strip_data_url_prefix(image_base64: str) -> str:
+    """Return raw base64 payload, stripping an optional data:image/...;base64, prefix."""
+    stripped = image_base64.strip()
+    if stripped.startswith("data:") and "," in stripped:
+        return stripped.split(",", 1)[1].strip()
+    return stripped
+
+
+def _strip_images_from_messages(messages: list[dict]) -> list[dict]:
+    """Return a shallow copy of messages with any multimodal 'images' keys removed."""
+    return [{k: v for k, v in m.items() if k != "images"} for m in messages]
+
+
 async def build_messages(
     session_id: str,
     user_message: str,
@@ -43,6 +56,7 @@ async def build_messages(
     router_result: RoutedQuery | None = None,
     entity_filter: str | None = None,
     retrieved_chunks: list[dict] | None = None,
+    image_base64: str | None = None,
 ) -> list[dict]:
     """Build the messages array for Ollama: system + recent history + optional RAG & graph context."""
     pool = await get_pool()
@@ -104,7 +118,12 @@ async def build_messages(
             graph_lines.append("---END GRAPH---")
             messages.append({"role": "system", "content": "\n".join(graph_lines)})
 
-    messages.append({"role": "user", "content": user_message})
+    user_msg: dict = {"role": "user", "content": user_message}
+    if image_base64:
+        clean_b64 = _strip_data_url_prefix(image_base64)
+        if clean_b64:
+            user_msg["images"] = [clean_b64]
+    messages.append(user_msg)
     return messages
 
 
@@ -161,51 +180,63 @@ async def stream_ollama_tokens(
             }
             yield f"event: citation_start\ndata: {json.dumps(cit_payload)}\n\n"
 
+    has_images = any("images" in m for m in messages)
+
     async with httpx.AsyncClient(timeout=120.0) as client:
-        payload = {
-            "model": settings.ollama_chat_model,
-            "messages": messages,
-            "stream": True,
-            "keep_alive": settings.ollama_keep_alive,
-            "options": {"num_ctx": 8192},
-        }
-        async with client.stream(
-            "POST",
-            f"{settings.ollama_base_url}/api/chat",
-            json=payload,
-        ) as response:
-            if response.status_code != 200:
-                yield f"event: error\ndata: {json.dumps({'error': 'Ollama unavailable'})}\n\n"
-                return
+        attempt_messages = messages
+        for attempt in range(2):
+            payload = {
+                "model": settings.ollama_chat_model,
+                "messages": attempt_messages,
+                "stream": True,
+                "keep_alive": settings.ollama_keep_alive,
+                "options": {"num_ctx": 8192},
+            }
+            async with client.stream(
+                "POST",
+                f"{settings.ollama_base_url}/api/chat",
+                json=payload,
+            ) as response:
+                if response.status_code != 200:
+                    if attempt == 0 and has_images and response.status_code in (400, 500):
+                        body_bytes = await response.aread()
+                        body_text = body_bytes.decode("utf-8", errors="ignore").lower()
+                        if any(k in body_text for k in ("image", "vision", "multimodal", "unsupported", "clip")):
+                            logger.warning("Ollama model rejected image input; retrying text-only")
+                            attempt_messages = _strip_images_from_messages(messages)
+                            continue
+                    yield f"event: error\ndata: {json.dumps({'error': 'Ollama unavailable'})}\n\n"
+                    return
 
-            async for line in response.aiter_lines():
-                if not line.strip():
-                    continue
-                try:
-                    chunk = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
 
-                content = chunk.get("message", {}).get("content", "")
-                if content:
-                    full_text += content
-                    for citation_id, cit in list(streaming_citations.items()):
-                        if not cit["revealed"] and (f"[{cit['idx']}]" in full_text or citation_id in full_text):
-                            progress_payload = {
-                                "citation": {
-                                    "id": citation_id,
-                                    "text_preview": cit["content"][:100],
+                    content = chunk.get("message", {}).get("content", "")
+                    if content:
+                        full_text += content
+                        for citation_id, cit in list(streaming_citations.items()):
+                            if not cit["revealed"] and (f"[{cit['idx']}]" in full_text or citation_id in full_text):
+                                progress_payload = {
+                                    "citation": {
+                                        "id": citation_id,
+                                        "text_preview": cit["content"][:100],
+                                    }
                                 }
-                            }
-                            yield f"event: citation_progress\ndata: {json.dumps(progress_payload)}\n\n"
-                            cit["revealed"] = True
-                    yield f"event: token\ndata: {json.dumps({'token': content})}\n\n"
+                                yield f"event: citation_progress\ndata: {json.dumps(progress_payload)}\n\n"
+                                cit["revealed"] = True
+                        yield f"event: token\ndata: {json.dumps({'token': content})}\n\n"
 
-                if chunk.get("done"):
-                    usage["completion_tokens"] = chunk.get("eval_count", 0)
-                    usage["prompt_tokens"] = chunk.get("prompt_eval_count", 0)
-                    usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
-                    done_reason = chunk.get("done_reason", "stop")
+                    if chunk.get("done"):
+                        usage["completion_tokens"] = chunk.get("eval_count", 0)
+                        usage["prompt_tokens"] = chunk.get("prompt_eval_count", 0)
+                        usage["total_tokens"] = usage["prompt_tokens"] + usage["completion_tokens"]
+                        done_reason = chunk.get("done_reason", "stop")
+                break
 
     # Emit citation_end BEFORE event: done so clients retain full citation payloads
     final_citations = []
@@ -241,6 +272,8 @@ async def chat_non_streaming(
     retrieved_chunks: list[dict] | None = None,
 ) -> dict:
     """Get complete response from Ollama (non-streaming mode)."""
+    has_images = any("images" in m for m in messages)
+
     async with httpx.AsyncClient(timeout=120.0) as client:
         payload = {
             "model": settings.ollama_chat_model,
@@ -253,6 +286,15 @@ async def chat_non_streaming(
             f"{settings.ollama_base_url}/api/chat",
             json=payload,
         )
+        if response.status_code in (400, 500) and has_images:
+            body_text = response.text.lower()
+            if any(k in body_text for k in ("image", "vision", "multimodal", "unsupported", "clip")):
+                logger.warning("Ollama model rejected image input; retrying text-only")
+                payload["messages"] = _strip_images_from_messages(messages)
+                response = await client.post(
+                    f"{settings.ollama_base_url}/api/chat",
+                    json=payload,
+                )
         if response.status_code != 200:
             raise HTTPException(status_code=502, detail="Ollama unavailable")
 
@@ -323,6 +365,7 @@ async def chat(request: ChatRequest) -> StreamingResponse | JSONResponse:
             router_result=router_result,
             entity_filter=request.entity_filter,
             retrieved_chunks=retrieved_chunks,
+            image_base64=request.image_base64,
         )
     except Exception as e:
         logger.exception("build_messages failed")

@@ -43,7 +43,7 @@ export function SuggestionChips({ lastMessage, lang = 'en', onSelect }: Suggesti
 
   return (
     <div className="shrink-0 border-t border-border bg-sidebar/70 px-3 sm:px-6 py-2">
-      <div className="flex items-center gap-2 max-w-3xl mx-auto">
+      <div className="flex items-center gap-2 chat-lane">
         <span className="hidden sm:inline text-[11px] font-mono uppercase tracking-wider text-ink-muted shrink-0">
           Next
         </span>

@@ -88,7 +88,7 @@ export function TraitCard({
               >
                 <GameIcon src={u.icon} alt={u.name} size="xs" tierRing="border-transparent" />
                 <span className="text-[11px] text-ink font-medium">{u.name}</span>
-                <span className="font-mono text-[9.5px] text-ink-muted tabular-nums">{u.cost}c</span>
+                <span className="font-mono text-[9.5px] text-ink-muted tabular-nums">{u.cost}g</span>
               </button>
             ))}
           </div>

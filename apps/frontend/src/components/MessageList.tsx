@@ -67,7 +67,7 @@ export function MessageList({
 
   return (
     <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 sm:px-6 py-5">
-      <div className="max-w-3xl mx-auto space-y-5">
+      <div className="chat-lane space-y-5">
         {messages.length === 0 && !isStreaming && (
           <EmptyState mode={mode} lang={uiLang} onSelectPrompt={onSelectPrompt} />
         )}
