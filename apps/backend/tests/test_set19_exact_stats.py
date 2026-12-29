@@ -174,37 +174,44 @@ def test_full_demo_zero_template_leaks_and_relations(full_demo):
 
     for sample in (champs["baron_nashor"], items["adaptive_helm"], full_demo["traits"][0], full_demo["augments"][0]):
         ic = sample["icon"]
-        assert (ic.startswith("/icons/") and ic.endswith(".webp")) or (
+        clean_ic = ic.split("?", 1)[0]
+        assert (clean_ic.startswith("/icons/") and clean_ic.endswith(".webp")) or (
             ic.startswith("https://raw.communitydragon.org/latest/game/") and ic.endswith(".png")
         ), f"Unexpected icon URL: {ic}"
 
 
 def test_local_webp_icons_exist_and_valid(full_demo):
+    from PIL import Image
+
     public_dir = REPO_ROOT / "apps" / "frontend" / "public"
 
-    def assert_webp(icon_path: str, label: str) -> None:
-        assert icon_path.startswith("/icons/") and icon_path.endswith(".webp"), f"{label} not local WebP: {icon_path}"
-        fp = public_dir / icon_path.lstrip("/")
+    def assert_webp(icon_path: str, label: str, min_dim: int) -> None:
+        clean_path = icon_path.split("?", 1)[0]
+        assert clean_path.startswith("/icons/") and clean_path.endswith(".webp"), f"{label} not local WebP: {icon_path}"
+        fp = public_dir / clean_path.lstrip("/")
         assert fp.exists() and fp.stat().st_size > 16, f"Missing/empty WebP for {label}: {fp}"
         head = fp.read_bytes()[:12]
         assert head[:4] == b"RIFF" and head[8:12] == b"WEBP", f"Invalid WebP header for {label}: {fp}"
+        with Image.open(fp) as im:
+            w, h = im.size
+            assert w >= min_dim and h >= min_dim, f"{label} too small: {w}x{h} < {min_dim}"
 
     assert len(full_demo["champions"]) == 94
     for c in full_demo["champions"]:
-        assert_webp(c["icon"], f"champion:{c['id']}")
+        assert_webp(c["icon"], f"champion:{c['id']}", 128)
 
     assert len(full_demo["traits"]) == 50
     for t in full_demo["traits"]:
-        assert_webp(t["icon"], f"trait:{t['id']}")
+        assert_webp(t["icon"], f"trait:{t['id']}", 64)
 
     assert len(full_demo["items"]) == 158
     for i in full_demo["items"]:
-        assert_webp(i["icon"], f"item:{i['id']}")
+        assert_webp(i["icon"], f"item:{i['id']}", 96)
 
     featured = [a for a in full_demo["augments"] if a.get("isPrismaticTour") or a.get("isHero")]
     assert len(featured) == 16
     for a in featured:
-        assert_webp(a["icon"], f"augment:{a['id']}")
+        assert_webp(a["icon"], f"augment:{a['id']}", 96)
 
 
 def test_builder_playbooks_and_slam_ids_exist_in_full_demo(full_demo):

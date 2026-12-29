@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BACKEND_ROOT = REPO_ROOT / "apps" / "backend"
@@ -34,8 +34,12 @@ from cdragon_adapter import fetch_cdragon_raw, normalize_icon_url, normalize_nod
 
 PACK_PATH = BACKEND_ROOT / "data" / "tft_set19_patch19_2b_data_pack.json"
 OUT_ROOT = REPO_ROOT / "apps" / "frontend" / "public" / "icons"
-SIZE = (64, 64)
-QUALITY = 82
+SIZE_BY_KIND: dict[str, tuple[tuple[int, int], int]] = {
+    "champions": ((160, 160), 86),
+    "items": ((96, 96), 86),
+    "augments": ((96, 96), 86),
+    "traits": ((64, 64), 90),
+}
 MAX_WORKERS = 6
 
 
@@ -134,9 +138,10 @@ def _fetch_and_save(
             with urllib.request.urlopen(req, timeout=15) as resp:
                 raw_bytes = resp.read()
             img = Image.open(io.BytesIO(raw_bytes)).convert("RGBA")
-            img = img.resize(SIZE, Image.Resampling.LANCZOS)
+            target_size, quality = SIZE_BY_KIND.get(kind, ((96, 96), 86))
+            img = ImageOps.fit(img, target_size, method=Image.Resampling.LANCZOS)
             buf = io.BytesIO()
-            img.save(buf, format="WEBP", quality=QUALITY)
+            img.save(buf, format="WEBP", quality=quality)
             dest.write_bytes(buf.getvalue())
             return ("downloaded", kind, entity_id)
         except urllib.error.HTTPError as exc:

@@ -7,6 +7,7 @@ import { SHOP_ODDS } from '../builder/rollOddsEngine';
 import type { MatchedPlaybook, Set19Playbook } from '../builder/set19Playbooks';
 import { smartSearch } from '../builder/smartSearch';
 import type { Set19ChampionFull, Set19ItemFull } from '../demo/set19FullLoader';
+import type { Vn2ChallengerSnapshot } from '../demo/vn2SnapshotLoader';
 
 type DockTab = 'units' | 'items' | 'augments' | 'comps';
 type ItemSubTab = 'standard' | 'emblem' | 'artifact' | 'radiant';
@@ -18,6 +19,7 @@ interface ShopEconDockProps {
   level: number;
   match: MatchState;
   econ: EconReport;
+  vn2Snapshot: Vn2ChallengerSnapshot | null;
   traitFilter: string | null;
   onClearTraitFilter: () => void;
   utilityHighlightIds: string[];
@@ -76,9 +78,9 @@ const UnitTile = memo(function UnitTile({
         src={unit.icon}
         alt={name}
         decoding="async"
-        className="w-9 h-9 rounded-sm object-cover pointer-events-none"
+        className="w-full aspect-square rounded-sm object-cover pointer-events-none"
       />
-      <span className="text-[9px] leading-tight text-ink-secondary truncate w-full text-center mt-0.5">
+      <span className="text-[11px] leading-tight text-ink-secondary truncate w-full text-center mt-0.5">
         {name}
       </span>
     </button>
@@ -114,7 +116,7 @@ const ItemTile = memo(function ItemTile({
         src={item.icon}
         alt={name}
         decoding="async"
-        className="w-8 h-8 rounded-sm object-cover pointer-events-none"
+        className="w-[clamp(34px,2.5vw,46px)] h-[clamp(34px,2.5vw,46px)] rounded-sm object-cover pointer-events-none"
       />
     </button>
   );
@@ -127,6 +129,7 @@ export function ShopEconDock({
   level,
   match,
   econ,
+  vn2Snapshot,
   traitFilter,
   onClearTraitFilter,
   utilityHighlightIds,
@@ -216,11 +219,11 @@ export function ShopEconDock({
   const utilSet = new Set(utilityHighlightIds);
 
   return (
-    <section className="rounded-lg border border-border bg-surface p-2 space-y-2">
+    <section className="shop-dock-desktop rounded-lg border border-border bg-surface p-2 flex flex-col gap-1.5">
       {/* Top Ribbon: Gold, Interest, Streak, +5g & Matched Playbook Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-border/60">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-border/60">
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex items-center gap-0.5 rounded border border-border bg-canvas px-1.5 py-0.5">
+          <div className="inline-flex items-center gap-0.5 rounded border border-border bg-canvas px-2 ui-btn">
             <input
               type="number"
               min={0}
@@ -228,24 +231,22 @@ export function ShopEconDock({
               value={match.gold}
               onChange={(e) => onChangeGold(Math.max(0, Math.min(200, Number(e.target.value) || 0)))}
               aria-label="Gold"
-              className="w-8 bg-transparent font-mono tabular-nums font-semibold text-amber-accent text-right focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-9 bg-transparent font-mono tabular-nums font-semibold text-amber-accent text-right focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
-            <span className="font-mono text-[10px] text-ink-muted">g</span>
-            <span className="font-mono text-[10px] text-ok tabular-nums ml-1">
-              +{econ.interest}g
-            </span>
+            <span className="font-mono text-ink-muted">g</span>
+            <span className="font-mono text-ok tabular-nums ml-1.5">+{econ.interest}g</span>
           </div>
 
           <button
             type="button"
             onClick={onQuickPlus5g}
-            className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent cursor-pointer"
+            className="ui-btn font-mono px-2 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent cursor-pointer"
           >
             +5g
           </button>
 
           <span
-            className={`inline-flex items-center gap-0.5 font-mono text-[10px] px-1.5 py-0.5 rounded border tabular-nums ${
+            className={`ui-btn gap-1 font-mono px-2 rounded border tabular-nums ${
               match.streak >= 3
                 ? 'border-ok/40 bg-ok-soft text-ok'
                 : match.streak <= -3
@@ -253,10 +254,16 @@ export function ShopEconDock({
                   : 'border-border bg-canvas text-ink-muted'
             }`}
           >
-            <Flame className="w-2.5 h-2.5" strokeWidth={1.75} />
+            <Flame className="w-3 h-3" strokeWidth={1.75} />
             {streakLabel}
             {econ.streakGold > 0 ? ` (+${econ.streakGold}g)` : ''}
           </span>
+
+          {vn2Snapshot && vn2Snapshot.boards_parsed > 0 && (
+            <span className="ui-btn font-mono px-2 rounded border border-ok/35 bg-ok-soft/35 text-ok">
+              VN2 Cao Thủ · n={vn2Snapshot.boards_parsed}
+            </span>
+          )}
         </div>
 
         {/* Matched Playbook compact pills */}
@@ -268,18 +275,16 @@ export function ShopEconDock({
                 key={m.playbook.id}
                 type="button"
                 onClick={() => onTogglePlaybook(m.playbook.id)}
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10.5px] whitespace-nowrap cursor-pointer ${
+                className={`ui-btn gap-1.5 px-2.5 rounded border whitespace-nowrap cursor-pointer ${
                   selected
                     ? 'border-amber-accent bg-amber-soft text-amber-accent font-semibold'
                     : 'border-border bg-canvas text-ink-secondary hover:border-amber-border'
                 }`}
               >
-                <span className="truncate max-w-[140px]">
+                <span className="truncate max-w-[165px]">
                   {lang === 'vi' ? m.playbook.nameVi : m.playbook.nameEn}
                 </span>
-                <span className="font-mono tabular-nums text-[9.5px] opacity-80">
-                  {m.matchPct}%
-                </span>
+                <span className="font-mono tabular-nums opacity-80">{m.matchPct}%</span>
               </button>
             );
           })}
@@ -287,29 +292,29 @@ export function ShopEconDock({
       </div>
 
       {/* Main Dock Grid: Left Shop/XP Controls + Right Tabbed Shelf */}
-      <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-2">
-        {/* Left Control Panel: Level + XP Bar + Shop Odds + Buy XP / Reroll */}
-        <div className="rounded border border-border bg-canvas p-2 flex flex-col justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between font-mono text-[11px]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[clamp(210px,15vw,265px)_minmax(0,1fr)] gap-2">
+        {/* Left Control Panel */}
+        <div className="rounded border border-border bg-canvas p-2 flex flex-col justify-between gap-2 min-h-0">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between font-mono ui-text-sm">
               <span className="font-semibold text-ink">
                 {lang === 'vi' ? `Cấp ${level}` : `Lvl ${level}`}
               </span>
-              <span className="text-[9.5px] text-ink-muted tabular-nums">
+              <span className="ui-text-xs text-ink-muted tabular-nums">
                 {xpNeeded > 0 ? `${match.xp}/${xpNeeded} XP` : 'MAX'}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-surface overflow-hidden border border-border">
+            <div className="h-2 rounded-full bg-surface overflow-hidden border border-border">
               <div
                 className="h-full bg-amber-accent transition-[width] duration-150"
                 style={{ width: `${xpPct}%` }}
               />
             </div>
-            <div className="grid grid-cols-5 gap-0.5 text-center font-mono text-[9.5px] tabular-nums pt-0.5">
+            <div className="grid grid-cols-5 gap-1 text-center font-mono ui-text-xs tabular-nums pt-0.5">
               {odds.map((pct, i) => (
-                <div key={i} className="rounded bg-surface py-0.5 border border-border/60">
-                  <div className={`font-semibold ${ODDS_COLOR[i]}`}>{pct}%</div>
-                  <div className="text-[8px] text-ink-muted">{i + 1}g</div>
+                <div key={i} className="rounded bg-surface py-1 border border-border/60">
+                  <div className={`font-semibold leading-tight ${ODDS_COLOR[i]}`}>{pct}%</div>
+                  <div className="text-[10px] text-ink-muted leading-tight">{i + 1}g</div>
                 </div>
               ))}
             </div>
@@ -320,7 +325,7 @@ export function ShopEconDock({
               type="button"
               onClick={onActionBuyXp}
               disabled={match.gold < 4 || level >= 10}
-              className="py-1.5 px-1.5 rounded border border-[oklch(0.62_0.11_240/0.55)] bg-[oklch(0.24_0.045_240)] text-[oklch(0.86_0.07_240)] font-mono text-[10.5px] font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
+              className="ui-btn px-2 rounded border border-[oklch(0.62_0.11_240/0.55)] bg-[oklch(0.24_0.045_240)] text-[oklch(0.86_0.07_240)] font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
             >
               {lang === 'vi' ? 'Mua XP -4g' : 'Buy XP -4g'}
             </button>
@@ -328,7 +333,7 @@ export function ShopEconDock({
               type="button"
               onClick={onActionRoll}
               disabled={match.gold < 2}
-              className="py-1.5 px-1.5 rounded border border-amber-border bg-amber-soft text-amber-accent font-mono text-[10.5px] font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
+              className="ui-btn px-2 rounded border border-amber-border bg-amber-soft text-amber-accent font-mono font-semibold hover:brightness-110 disabled:opacity-40 cursor-pointer"
             >
               {lang === 'vi' ? 'Đổi lại -2g' : 'Reroll -2g'}
             </button>
@@ -336,8 +341,8 @@ export function ShopEconDock({
         </div>
 
         {/* Right Tabbed Shelf (ONLY active tab mounted -> holds < 1,000 DOM nodes!) */}
-        <div className="space-y-1.5 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-col gap-1.5 min-w-0 min-h-0">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5">
             <div className="inline-flex rounded border border-border bg-canvas p-0.5">
               {(
                 [
@@ -351,7 +356,7 @@ export function ShopEconDock({
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`px-2 py-0.5 rounded font-mono text-[10.5px] cursor-pointer whitespace-nowrap ${
+                  className={`ui-btn px-2.5 rounded font-mono cursor-pointer whitespace-nowrap ${
                     activeTab === t.id
                       ? 'bg-amber-soft text-amber-accent font-semibold'
                       : 'text-ink-muted hover:text-ink'
@@ -363,14 +368,14 @@ export function ShopEconDock({
             </div>
 
             <div className="flex items-center gap-1.5 flex-1 justify-end min-w-[160px]">
-              <div className="relative flex-1 max-w-[260px]">
-                <Search className="w-3 h-3 text-ink-muted absolute left-2 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
+              <div className="relative flex-1 max-w-[290px]">
+                <Search className="w-3.5 h-3.5 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2" strokeWidth={1.75} />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={lang === 'vi' ? 'Tìm nhanh (hỗ trợ gõ sai)...' : 'Smart fuzzy search...'}
-                  className="w-full h-7 pl-6 pr-2 rounded border border-border bg-canvas text-[11px] text-ink placeholder:text-ink-muted focus:outline-none focus:border-amber-border"
+                  placeholder={lang === 'vi' ? 'Tìm tướng / trang bị...' : 'Search units / items...'}
+                  className="w-full h-[var(--ui-btn-h)] pl-8 pr-2 rounded border border-border bg-canvas ui-text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-amber-border"
                 />
               </div>
               {activeTab === 'units' && (
@@ -380,7 +385,7 @@ export function ShopEconDock({
                       key={cf}
                       type="button"
                       onClick={() => setCostFilter(cf)}
-                      className={`font-mono text-[9.5px] px-1.5 py-0.5 rounded border cursor-pointer ${
+                      className={`ui-btn font-mono px-2 rounded border cursor-pointer ${
                         costFilter === cf
                           ? 'border-amber-border bg-amber-soft text-amber-accent'
                           : 'border-border bg-canvas text-ink-muted hover:text-ink'
@@ -405,7 +410,7 @@ export function ShopEconDock({
                       key={st.id}
                       type="button"
                       onClick={() => setItemSub(st.id)}
-                      className={`font-mono text-[9.5px] px-1.5 py-0.5 rounded border cursor-pointer ${
+                      className={`ui-btn font-mono px-2 rounded border cursor-pointer ${
                         activeItemSub === st.id
                           ? 'border-amber-border bg-amber-soft text-amber-accent'
                           : 'border-border bg-canvas text-ink-muted hover:text-ink'
@@ -420,109 +425,133 @@ export function ShopEconDock({
           </div>
 
           {(traitFilter || utilityHighlightIds.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+            <div className="shrink-0 flex flex-wrap items-center gap-1.5 ui-text-xs font-mono">
               {traitFilter && (
                 <button
                   type="button"
                   onClick={onClearTraitFilter}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
+                  className="ui-btn gap-1 px-2 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
                 >
                   <span>{index.traitsById.get(traitFilter)?.viName ?? traitFilter}</span>
-                  <X className="w-2.5 h-2.5" strokeWidth={2} />
+                  <X className="w-3 h-3" strokeWidth={2} />
                 </button>
               )}
               {utilityHighlightIds.length > 0 && (
                 <button
                   type="button"
                   onClick={onClearUtilityHighlight}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-ok/40 bg-ok-soft text-ok cursor-pointer"
+                  className="ui-btn gap-1 px-2 rounded border border-ok/40 bg-ok-soft text-ok cursor-pointer"
                 >
                   <span>{lang === 'vi' ? 'Đang lọc đồ Utility' : 'Utility filter'}</span>
-                  <X className="w-2.5 h-2.5" strokeWidth={2} />
+                  <X className="w-3 h-3" strokeWidth={2} />
                 </button>
               )}
             </div>
           )}
 
-          {/* Active shelf body */}
-          {activeTab === 'units' && (
-            <div className="tray-unit-grid max-h-[175px] overflow-y-auto pr-0.5">
-              {filteredUnits.map((u) => (
-                <UnitTile key={u.id} unit={u} lang={lang} onClick={onQuickAddUnit} />
-              ))}
-            </div>
-          )}
+          {/* Active shelf body scrolls cleanly inside pinned dock */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+            {activeTab === 'units' && (
+              <div className="tray-unit-grid">
+                {filteredUnits.map((u) => (
+                  <UnitTile key={u.id} unit={u} lang={lang} onClick={onQuickAddUnit} />
+                ))}
+              </div>
+            )}
 
-          {activeTab === 'items' && (
-            <div className="flex flex-wrap gap-1 max-h-[175px] overflow-y-auto pr-0.5">
-              {filteredItems.map((it) => (
-                <ItemTile
-                  key={it.id}
-                  item={it}
-                  lang={lang}
-                  armed={armedItemId === it.id}
-                  highlighted={utilSet.has(it.id)}
-                  onClick={onClickItem}
-                />
-              ))}
-            </div>
-          )}
+            {activeTab === 'items' && (
+              <div className="flex flex-wrap gap-1.5">
+                {filteredItems.map((it) => (
+                  <ItemTile
+                    key={it.id}
+                    item={it}
+                    lang={lang}
+                    armed={armedItemId === it.id}
+                    highlighted={utilSet.has(it.id)}
+                    onClick={onClickItem}
+                  />
+                ))}
+              </div>
+            )}
 
-          {activeTab === 'augments' && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1 max-h-[175px] overflow-y-auto pr-0.5">
-              {filteredAugments.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => onClickAugment(a.id)}
-                  className="flex items-center gap-1.5 p-1 rounded border border-border bg-canvas hover:border-amber-border text-left cursor-pointer"
-                >
-                  <img src={a.icon} alt={a.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-6 h-6 rounded-sm object-cover shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] font-medium text-ink truncate">
-                      {lang === 'vi' ? a.viName : a.name}
-                    </div>
-                    <div className="text-[8.5px] font-mono text-ink-muted">{a.tier}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {activeTab === 'comps' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5 max-h-[175px] overflow-y-auto pr-0.5">
-              {filteredPlaybooks.map((pb) => {
-                const selected = activePlaybookId === pb.id;
-                const carry = index.unitsById.get(pb.carryId);
-                return (
+            {activeTab === 'augments' && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+                {filteredAugments.map((a) => (
                   <button
-                    key={pb.id}
+                    key={a.id}
                     type="button"
-                    onClick={() => onTogglePlaybook(pb.id)}
-                    className={`flex items-center gap-2 p-1.5 rounded border text-left cursor-pointer ${
-                      selected
-                        ? 'border-amber-accent bg-amber-soft/50'
-                        : 'border-border bg-canvas hover:border-amber-border'
-                    }`}
+                    onClick={() => onClickAugment(a.id)}
+                    className="flex items-center gap-2 p-1.5 rounded border border-border bg-canvas hover:border-amber-border text-left cursor-pointer"
                   >
-                    {carry && (
-                      <img src={carry.icon} alt={carry.displayName} decoding="async" className="w-8 h-8 rounded-sm border border-border object-cover shrink-0" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-semibold text-ink truncate">
-                        {lang === 'vi' ? pb.nameVi : pb.nameEn}
+                    <img src={a.icon} alt={a.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-7 h-7 rounded-sm object-cover shrink-0" />
+                    <div className="min-w-0">
+                      <div className="ui-text-xs font-medium text-ink truncate">
+                        {lang === 'vi' ? a.viName : a.name}
                       </div>
-                      <div className="text-[9.5px] font-mono text-ink-muted truncate">
-                        {pb.coreTraits
-                          .map((tid) => (lang === 'vi' ? index.traitsById.get(tid)?.viName : index.traitsById.get(tid)?.name) ?? tid)
-                          .join(' · ')}
-                      </div>
+                      <div className="text-[11px] font-mono text-ink-muted">{a.tier}</div>
                     </div>
                   </button>
-                );
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+
+            {activeTab === 'comps' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                  {filteredPlaybooks.map((pb) => {
+                    const selected = activePlaybookId === pb.id;
+                    const carry = index.unitsById.get(pb.carryId);
+                    return (
+                      <button
+                        key={pb.id}
+                        type="button"
+                        onClick={() => onTogglePlaybook(pb.id)}
+                        className={`flex items-center gap-2 p-1.5 rounded border text-left cursor-pointer ${
+                          selected
+                            ? 'border-amber-accent bg-amber-soft/50'
+                            : 'border-border bg-canvas hover:border-amber-border'
+                        }`}
+                      >
+                        {carry && (
+                          <img src={carry.icon} alt={carry.displayName} decoding="async" className="w-9 h-9 rounded-sm border border-border object-cover shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="ui-text-xs font-semibold text-ink truncate">
+                            {lang === 'vi' ? pb.nameVi : pb.nameEn}
+                          </div>
+                          <div className="text-[11px] font-mono text-ink-muted truncate">
+                            {pb.coreTraits
+                              .map((tid) => (lang === 'vi' ? index.traitsById.get(tid)?.viName : index.traitsById.get(tid)?.name) ?? tid)
+                              .join(' · ')}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {vn2Snapshot && vn2Snapshot.comp_stats.length > 0 && (
+                  <div className="pt-1.5 border-t border-border/60 space-y-1">
+                    <div className="ui-text-xs font-mono text-ok">
+                      VN2 Cao Thủ · n={vn2Snapshot.boards_parsed} ({vn2Snapshot.patch})
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                      {vn2Snapshot.comp_stats.slice(0, 6).map((cs) => (
+                        <div key={cs.comp_key} className="rounded border border-ok/30 bg-canvas p-1.5 ui-text-xs font-mono">
+                          <div className="text-ink truncate">
+                            {cs.traits.map((tid) => (lang === 'vi' ? index.traitsById.get(tid)?.viName : index.traitsById.get(tid)?.name) ?? tid).join(' · ')}
+                          </div>
+                          <div className="text-ink-muted tabular-nums">
+                            Avg {cs.avg_placement} · Top4 {Math.round(cs.top4_rate * 100)}% · n={cs.sample_size}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>

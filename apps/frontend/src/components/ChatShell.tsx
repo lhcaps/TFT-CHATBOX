@@ -1,15 +1,16 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { AlertCircle, Menu, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '~/components/ui/button';
-import { MessageList } from './MessageList';
-import { Composer } from './Composer';
-import { SuggestionChips } from './SuggestionChips';
-import { EntityBrowseStrip } from './EntityBrowseStrip';
-import { CoachSpotBar } from './CoachSpotBar';
 import { SquadBuilder, type BuilderState } from './SquadBuilder';
 import type { StreamingCitation } from '../api/chat';
 import type { CoachSpotState, Message, Mode, Session, UiLang, UiTab } from '../api/types';
 import type { Set19FullData } from '../demo/set19FullLoader';
+
+const MessageList = lazy(() => import('./MessageList').then((m) => ({ default: m.MessageList })));
+const Composer = lazy(() => import('./Composer').then((m) => ({ default: m.Composer })));
+const SuggestionChips = lazy(() => import('./SuggestionChips').then((m) => ({ default: m.SuggestionChips })));
+const EntityBrowseStrip = lazy(() => import('./EntityBrowseStrip').then((m) => ({ default: m.EntityBrowseStrip })));
+const CoachSpotBar = lazy(() => import('./CoachSpotBar').then((m) => ({ default: m.CoachSpotBar })));
 
 interface ChatShellProps {
   messages: Message[];
@@ -329,11 +330,13 @@ export function ChatShell({
         )}
 
         {uiTab === 'codex' && (
-          <EntityBrowseStrip
-            data={set19Data}
-            lang={uiLang}
-            onSelectQuery={handleInspectEntity}
-          />
+          <Suspense fallback={null}>
+            <EntityBrowseStrip
+              data={set19Data}
+              lang={uiLang}
+              onSelectQuery={handleInspectEntity}
+            />
+          </Suspense>
         )}
 
         {/* Messages Area */}
@@ -346,62 +349,70 @@ export function ChatShell({
             </div>
           )}
 
-          <MessageList
-            messages={messages}
-            isStreaming={isStreaming}
-            streamingCitations={streamingCitations}
-            mode={uiTab === 'coach' ? 'coach' : currentMode}
-            uiLang={uiLang}
-            onSelectPrompt={handleShellSend}
-            onAddToBuilder={onAddToBuilder}
-            onAskCoach={onAskCoach}
-            onOpenCompInBuilder={onOpenCompInBuilder}
-            onInspectEntity={handleInspectEntity}
-          />
+          <Suspense fallback={<div className="flex-1 p-6 text-xs text-ink-muted font-mono">Loading...</div>}>
+            <MessageList
+              messages={messages}
+              isStreaming={isStreaming}
+              streamingCitations={streamingCitations}
+              mode={uiTab === 'coach' ? 'coach' : currentMode}
+              uiLang={uiLang}
+              onSelectPrompt={handleShellSend}
+              onAddToBuilder={onAddToBuilder}
+              onAskCoach={onAskCoach}
+              onOpenCompInBuilder={onOpenCompInBuilder}
+              onInspectEntity={handleInspectEntity}
+            />
+          </Suspense>
         </div>
 
         {uiTab === 'coach' && (
-          <CoachSpotBar
-            spot={coachSpot}
-            onChange={onCoachSpotChange}
-            onEvaluate={handleEvaluateSpot}
-            data={set19Data}
-            lang={uiLang}
-            importedBoardIds={importedBoardIds}
-            onClearImportedBoard={onClearImportedBoard}
-            disabled={isStreaming}
-          />
+          <Suspense fallback={null}>
+            <CoachSpotBar
+              spot={coachSpot}
+              onChange={onCoachSpotChange}
+              onEvaluate={handleEvaluateSpot}
+              data={set19Data}
+              lang={uiLang}
+              importedBoardIds={importedBoardIds}
+              onClearImportedBoard={onClearImportedBoard}
+              disabled={isStreaming}
+            />
+          </Suspense>
         )}
 
         {uiTab === 'codex' && messages.length > 0 && (
-          <SuggestionChips
-            lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
-            lang={uiLang}
-            onSelect={handleShellSend}
-          />
+          <Suspense fallback={null}>
+            <SuggestionChips
+              lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
+              lang={uiLang}
+              onSelect={handleShellSend}
+            />
+          </Suspense>
         )}
 
-        <Composer
-          onSend={handleShellSend}
-          onAbort={onAbort}
-          isStreaming={isStreaming}
-          disabled={isStreaming}
-          data={set19Data}
-          lang={uiLang}
-          enableAutocomplete={uiTab === 'codex'}
-          showDirectLlmToggle={!isDemoMode && uiTab === 'codex'}
-          directLlm={directLlmActive}
-          onToggleDirectLlm={() => onModeChange(directLlmActive ? 'rag' : 'normal')}
-          placeholder={
-            uiTab === 'coach'
-              ? (uiLang === 'vi'
-                  ? 'Mô tả thêm về máu, vàng hoặc đối thủ...'
-                  : 'Add lobby notes (HP, gold, contested)...')
-              : (uiLang === 'vi'
-                  ? 'Tra cứu 94 tướng, tộc, đồ, lõi...'
-                  : 'Search 94 units, traits, items, augments...')
-          }
-        />
+        <Suspense fallback={null}>
+          <Composer
+            onSend={handleShellSend}
+            onAbort={onAbort}
+            isStreaming={isStreaming}
+            disabled={isStreaming}
+            data={set19Data}
+            lang={uiLang}
+            enableAutocomplete={uiTab === 'codex'}
+            showDirectLlmToggle={!isDemoMode && uiTab === 'codex'}
+            directLlm={directLlmActive}
+            onToggleDirectLlm={() => onModeChange(directLlmActive ? 'rag' : 'normal')}
+            placeholder={
+              uiTab === 'coach'
+                ? (uiLang === 'vi'
+                    ? 'Mô tả thêm về máu, vàng hoặc đối thủ...'
+                    : 'Add lobby notes (HP, gold, contested)...')
+                : (uiLang === 'vi'
+                    ? 'Tra cứu 94 tướng, tộc, đồ, lõi...'
+                    : 'Search 94 units, traits, items, augments...')
+            }
+          />
+        </Suspense>
       </main>
     </div>
   );

@@ -23,18 +23,28 @@ interface BenchBarProps {
   contestedMode: boolean;
   armedConsumable?: ConsumableKind | null;
   onToggleContested: () => void;
-  onDropToBench: (benchIdx: number, data: { unitId?: string; fromBoard?: string; fromBench?: number; consumable?: ConsumableKind }) => void;
+  onDropToBench: (
+    benchIdx: number,
+    data: {
+      unitId?: string;
+      fromBoard?: string;
+      fromBench?: number;
+      consumable?: ConsumableKind;
+      itemMove?: { fromKind: 'board' | 'bench'; row?: number; col?: number; benchIdx?: number; itemIdx: number; itemId: string };
+    },
+  ) => void;
   onSellDrop: (data: { fromBoard?: string; fromBench?: number }) => void;
   onClickBenchSlot: (benchIdx: number) => void;
+  onUnequipBenchItem?: (benchIdx: number, itemIdx: number) => void;
   onMerge: (candidate: MergeCandidate) => void;
   onApplySellSuggestion: (suggestion: BenchSellSuggestion) => void;
 }
 
 const STAR_COLOR: Record<number, string> = {
-  1: 'text-ink-muted',
-  2: 'text-[oklch(0.78_0.06_240)]',
-  3: 'text-amber-accent',
-  4: 'text-[oklch(0.84_0.09_315)]',
+  1: 'text-[#d98236]',
+  2: 'text-[#e2e8f0]',
+  3: 'text-[#fbbf24]',
+  4: 'text-[#38bdf8]',
 };
 
 const BenchSlot = memo(function BenchSlot({
@@ -47,6 +57,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget,
   onDrop,
   onClick,
+  onUnequipItem,
 }: {
   idx: number;
   slot: BenchUnit | null;
@@ -57,6 +68,7 @@ const BenchSlot = memo(function BenchSlot({
   isConsumableTarget: boolean;
   onDrop: (idx: number, e: React.DragEvent) => void;
   onClick: (idx: number) => void;
+  onUnequipItem?: (benchIdx: number, itemIdx: number) => void;
 }) {
   const unit = slot ? index.unitsById.get(slot.unitId) : null;
   const sellVal = unit && slot ? sellUnitGold(unit.cost, slot.star) : 0;
@@ -75,7 +87,7 @@ const BenchSlot = memo(function BenchSlot({
             ? `Ô chờ ${idx + 1}`
             : `Bench ${idx + 1}`
       }
-      className={`relative h-11 rounded border flex items-center justify-center overflow-hidden cursor-pointer ${
+      className={`relative h-[clamp(44px,4.8dvh,58px)] rounded border flex items-center justify-center overflow-visible cursor-pointer ${
         isConsumableTarget
           ? 'border-amber-accent bg-amber-soft/50'
           : isSellHighlight
@@ -87,19 +99,51 @@ const BenchSlot = memo(function BenchSlot({
     >
       {unit && slot && (
         <>
-          <img
-            src={unit.icon}
-            alt={unit.displayName}
-            decoding="async"
-            className="w-full h-full object-cover pointer-events-none"
-          />
+          <div className="w-full h-full rounded-[3px] overflow-hidden">
+            <img
+              src={unit.icon}
+              alt={unit.displayName}
+              decoding="async"
+              className="w-full h-full object-cover pointer-events-none"
+            />
+          </div>
           <span
-            className={`absolute top-0 left-0.5 text-[8px] font-mono leading-none pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)] ${STAR_COLOR[slot.star] ?? STAR_COLOR[1]}`}
+            className={`absolute -top-2 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-canvas/95 border border-border-strong text-[11px] font-mono leading-tight pointer-events-none ${STAR_COLOR[slot.star] ?? STAR_COLOR[1]}`}
           >
             {'★'.repeat(slot.star)}
           </span>
+          {slot.itemIds.length > 0 && (
+            <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-[1px]">
+              {slot.itemIds.map((iid, iIdx) => {
+                const it = index.itemsById.get(iid);
+                if (!it) return null;
+                return (
+                  <img
+                    key={`${iid}-${iIdx}`}
+                    src={it.icon}
+                    alt={it.name}
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      e.dataTransfer.setData(
+                        'hexline/item-move',
+                        JSON.stringify({ fromKind: 'bench', benchIdx: idx, itemIdx: iIdx, itemId: iid }),
+                      );
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onUnequipItem?.(idx, iIdx);
+                    }}
+                    decoding="async"
+                    className="w-4 h-4 rounded-[2px] border border-border-strong bg-canvas object-cover"
+                  />
+                );
+              })}
+            </div>
+          )}
           {copyInfo && (copyInfo.isPair || copyInfo.nearThreeStar) && (
-            <span className="absolute bottom-0 right-0 px-0.5 text-[8px] font-mono bg-canvas/90 text-amber-accent leading-tight pointer-events-none">
+            <span className="absolute bottom-0 right-0 px-1 text-[10px] font-mono bg-canvas/95 text-amber-accent leading-tight pointer-events-none rounded-tl">
               {copyInfo.totalCopies}/{copyInfo.totalCopies < 3 ? 3 : 9}
             </span>
           )}
@@ -123,6 +167,7 @@ export function BenchBar({
   onDropToBench,
   onSellDrop,
   onClickBenchSlot,
+  onUnequipBenchItem,
   onMerge,
   onApplySellSuggestion,
 }: BenchBarProps) {
@@ -130,6 +175,16 @@ export function BenchBar({
 
   const handleDropSlot = (idx: number, e: React.DragEvent) => {
     e.preventDefault();
+    const itemMoveRaw = e.dataTransfer.getData('hexline/item-move');
+    if (itemMoveRaw) {
+      try {
+        const parsed = JSON.parse(itemMoveRaw);
+        onDropToBench(idx, { itemMove: parsed });
+        return;
+      } catch {
+        // ignore
+      }
+    }
     const consumable = e.dataTransfer.getData('application/x-tft-consumable') as ConsumableKind | '';
     const fromBoard = e.dataTransfer.getData('application/x-hex-move');
     const fromBenchRaw = e.dataTransfer.getData('application/x-bench-move');
@@ -153,8 +208,7 @@ export function BenchBar({
   };
 
   return (
-    <div className="w-full max-w-[780px] mx-auto space-y-1.5 pt-2 border-t border-border/60">
-      {/* 9-slot bench + Sell drop zone */}
+    <div className="w-full max-w-[820px] mx-auto space-y-1.5 pt-2 border-t border-border/60 shrink-0">
       <div className="grid grid-cols-10 gap-1.5">
         {bench.map((slot, idx) => (
           <BenchSlot
@@ -168,22 +222,22 @@ export function BenchBar({
             isConsumableTarget={Boolean(armedConsumable && slot && armedConsumable !== 'anvil')}
             onDrop={handleDropSlot}
             onClick={onClickBenchSlot}
+            onUnequipItem={onUnequipBenchItem}
           />
         ))}
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleSellZoneDrop}
           title={lang === 'vi' ? 'Thả tướng vào đây để bán lấy vàng' : 'Drop unit here to sell'}
-          className="h-11 rounded border border-dashed border-amber-border/55 bg-canvas/60 flex flex-col items-center justify-center text-[9px] font-mono text-amber-accent"
+          className="h-[clamp(44px,4.8dvh,58px)] rounded border border-dashed border-amber-border/55 bg-canvas/60 flex flex-col items-center justify-center ui-text-xs font-mono text-amber-accent"
         >
-          <Coins className="w-3 h-3" strokeWidth={1.75} />
+          <Coins className="w-3.5 h-3.5" strokeWidth={1.75} />
           <span>{lang === 'vi' ? 'Bán' : 'Sell'}</span>
         </div>
       </div>
 
-      {/* Action strip: Merge candidates, Sell-for-Interest, Roll Odds */}
       {(mergeCandidates.length > 0 || sellSuggestion || topRollOdds) && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+        <div className="flex flex-wrap items-center gap-1.5 ui-text-xs">
           {mergeCandidates.map((mc) => {
             const u = index.unitsById.get(mc.unitId);
             if (!u) return null;
@@ -192,9 +246,9 @@ export function BenchBar({
                 key={`${mc.unitId}-${mc.star}`}
                 type="button"
                 onClick={() => onMerge(mc)}
-                className="inline-flex items-center gap-1 font-mono font-semibold px-2 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent hover:bg-elevated cursor-pointer"
+                className="ui-btn gap-1 font-mono font-semibold px-2.5 rounded border border-amber-border bg-amber-soft text-amber-accent hover:bg-elevated cursor-pointer"
               >
-                <Sparkles className="w-3 h-3" strokeWidth={1.75} />
+                <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
                 <span>
                   {lang === 'vi' ? 'Gộp' : 'Merge'} {lang === 'vi' ? u.viName : u.displayName} -&gt; {mc.targetStar}★
                 </span>
@@ -206,14 +260,14 @@ export function BenchBar({
             <button
               type="button"
               onClick={() => onApplySellSuggestion(sellSuggestion)}
-              className="font-mono px-2 py-0.5 rounded border border-warn/40 bg-warn-soft/50 text-warn hover:bg-warn-soft cursor-pointer"
+              className="ui-btn font-mono px-2.5 rounded border border-warn/40 bg-warn-soft/50 text-warn hover:bg-warn-soft cursor-pointer"
             >
               {lang === 'vi' ? sellSuggestion.reasonVi : sellSuggestion.reasonEn}
             </button>
           )}
 
           {topRollOdds && (
-            <div className="inline-flex items-center gap-1.5 font-mono px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary">
+            <div className="inline-flex flex-wrap items-center gap-1.5 font-mono px-2 py-1 rounded border border-border bg-canvas text-ink-secondary">
               <span className="text-ink font-semibold">
                 {lang === 'vi'
                   ? index.unitsById.get(topRollOdds.unitId)?.viName
@@ -226,7 +280,7 @@ export function BenchBar({
                 <button
                   type="button"
                   onClick={onToggleContested}
-                  className={`px-1 py-0.25 rounded border text-[9.5px] cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded border text-[11px] cursor-pointer ${
                     contestedMode
                       ? 'border-danger/45 bg-danger-soft text-danger'
                       : 'border-border bg-surface text-ink-muted hover:text-ink'

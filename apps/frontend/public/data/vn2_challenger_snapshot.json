@@ -1,0 +1,3030 @@
+{
+  "mode": "live",
+  "region": "VN2",
+  "patch": "19.2b (Set 19)",
+  "generated_at": "2026-12-29T17:59:46Z",
+  "matches_parsed": 40,
+  "boards_parsed": 320,
+  "min_sample": 3,
+  "comp_stats": [
+    {
+      "comp_key": "swiftstriker|pentakill|rock::kayle",
+      "traits": [
+        "swiftstriker",
+        "pentakill",
+        "rock"
+      ],
+      "carry_id": "kayle",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 14,
+      "avg_placement": 4.86,
+      "top4_rate": 0.3571,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 18
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 12
+        },
+        {
+          "item_id": "void_staff",
+          "count": 11
+        },
+        {
+          "item_id": "red_buff",
+          "count": 10
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 9
+        }
+      ]
+    },
+    {
+      "comp_key": "k_da|bodyguard|choreographer::ahri",
+      "traits": [
+        "k_da",
+        "bodyguard",
+        "choreographer"
+      ],
+      "carry_id": "ahri",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 8,
+      "avg_placement": 6.12,
+      "top4_rate": 0.25,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 10
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 8
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 6
+        },
+        {
+          "item_id": "void_staff",
+          "count": 5
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "heartsteel|manager|bodyguard::aphelios",
+      "traits": [
+        "heartsteel",
+        "manager",
+        "bodyguard"
+      ],
+      "carry_id": "aphelios",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 7,
+      "avg_placement": 4.71,
+      "top4_rate": 0.4286,
+      "win_rate": 0.1429,
+      "top_items_json": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 6
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 6
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 5
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 5
+        },
+        {
+          "item_id": "crownguard",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "ionic_spark|arcanist|encore::jinx",
+      "traits": [
+        "ionic_spark",
+        "arcanist",
+        "encore"
+      ],
+      "carry_id": "jinx",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 7,
+      "avg_placement": 5.71,
+      "top4_rate": 0.2857,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 7
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 6
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 6
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 4
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "juggernaut|trickshot|beach_pop::graves",
+      "traits": [
+        "juggernaut",
+        "trickshot",
+        "beach_pop"
+      ],
+      "carry_id": "graves",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 6,
+      "avg_placement": 3.5,
+      "top4_rate": 0.6667,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 9
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 6
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 6
+        },
+        {
+          "item_id": "deathblade",
+          "count": 5
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "rock|arcanist|frontman::alistar",
+      "traits": [
+        "rock",
+        "arcanist",
+        "frontman"
+      ],
+      "carry_id": "alistar",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 6,
+      "avg_placement": 4.83,
+      "top4_rate": 0.5,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 11
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 7
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        },
+        {
+          "item_id": "void_staff",
+          "count": 4
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "heartsteel|bodyguard|frontman::aphelios",
+      "traits": [
+        "heartsteel",
+        "bodyguard",
+        "frontman"
+      ],
+      "carry_id": "aphelios",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 6,
+      "avg_placement": 5.83,
+      "top4_rate": 0.3333,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 5
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 5
+        },
+        {
+          "item_id": "kraken_s_fury",
+          "count": 5
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 4
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "k_da|renegade|true_damage::evelynn",
+      "traits": [
+        "k_da",
+        "renegade",
+        "true_damage"
+      ],
+      "carry_id": "evelynn",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 5,
+      "avg_placement": 3.6,
+      "top4_rate": 0.6,
+      "win_rate": 0.4,
+      "top_items_json": [
+        {
+          "item_id": "edge_of_night",
+          "count": 5
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 5
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 4
+        },
+        {
+          "item_id": "nashor_s_tooth",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "illbeats|trickshot|k_da::braum",
+      "traits": [
+        "illbeats",
+        "trickshot",
+        "k_da"
+      ],
+      "carry_id": "braum",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 5,
+      "avg_placement": 5.2,
+      "top4_rate": 0.2,
+      "win_rate": 0.2,
+      "top_items_json": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 5
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 4
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "illbeats_emblem",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "bodyguard|k_da|heartsteel::jax",
+      "traits": [
+        "bodyguard",
+        "k_da",
+        "heartsteel"
+      ],
+      "carry_id": "jax",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 5,
+      "avg_placement": 6.0,
+      "top4_rate": 0.2,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "bloodthirster",
+          "count": 6
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 6
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 5
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 5
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "comp_key": "renegade|k_da|true_damage::graves",
+      "traits": [
+        "renegade",
+        "k_da",
+        "true_damage"
+      ],
+      "carry_id": "graves",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 4,
+      "avg_placement": 2.75,
+      "top4_rate": 1.0,
+      "win_rate": 0.25,
+      "top_items_json": [
+        {
+          "item_id": "hand_of_justice",
+          "count": 6
+        },
+        {
+          "item_id": "renegade_emblem",
+          "count": 5
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "jazz|k_da|bodyguard::ahri",
+      "traits": [
+        "jazz",
+        "k_da",
+        "bodyguard"
+      ],
+      "carry_id": "ahri",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 4,
+      "avg_placement": 3.75,
+      "top4_rate": 0.75,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "void_staff",
+          "count": 4
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 4
+        },
+        {
+          "item_id": "crownguard",
+          "count": 4
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "pentakill|choreographer|juggernaut::mordekaiser",
+      "traits": [
+        "pentakill",
+        "choreographer",
+        "juggernaut"
+      ],
+      "carry_id": "mordekaiser",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 4,
+      "avg_placement": 3.75,
+      "top4_rate": 0.75,
+      "win_rate": 0.25,
+      "top_items_json": [
+        {
+          "item_id": "edge_of_night",
+          "count": 4
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 4
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 4
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4
+        },
+        {
+          "item_id": "pentakill_emblem",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "classical|arcanist|bodyguard::vladimir",
+      "traits": [
+        "classical",
+        "arcanist",
+        "bodyguard"
+      ],
+      "carry_id": "vladimir",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 4,
+      "avg_placement": 5.0,
+      "top4_rate": 0.25,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "infinity_edge",
+          "count": 4
+        },
+        {
+          "item_id": "crownguard",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 3
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "juggernaut|beach_pop|rock::graves",
+      "traits": [
+        "juggernaut",
+        "beach_pop",
+        "rock"
+      ],
+      "carry_id": "graves",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 4,
+      "avg_placement": 6.75,
+      "top4_rate": 0.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "kraken_s_fury",
+          "count": 4
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 4
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 3
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 3
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "k_da|renegade|true_damage::graves",
+      "traits": [
+        "k_da",
+        "renegade",
+        "true_damage"
+      ],
+      "carry_id": "graves",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 1.67,
+      "top4_rate": 1.0,
+      "win_rate": 0.6667,
+      "top_items_json": [
+        {
+          "item_id": "edge_of_night",
+          "count": 4
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "trickshot|k_da|illbeats::amumu",
+      "traits": [
+        "trickshot",
+        "k_da",
+        "illbeats"
+      ],
+      "carry_id": "amumu",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 2.33,
+      "top4_rate": 0.6667,
+      "win_rate": 0.6667,
+      "top_items_json": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 2
+        },
+        {
+          "item_id": "deathblade",
+          "count": 2
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "comp_key": "bodyguard|k_da|classical::leona",
+      "traits": [
+        "bodyguard",
+        "k_da",
+        "classical"
+      ],
+      "carry_id": "leona",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 2.67,
+      "top4_rate": 1.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 4
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 4
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 4
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 3
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "jazz|ionic_spark|arcanist::smeech",
+      "traits": [
+        "jazz",
+        "ionic_spark",
+        "arcanist"
+      ],
+      "carry_id": "smeech",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 2.67,
+      "top4_rate": 1.0,
+      "win_rate": 0.3333,
+      "top_items_json": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 4
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 2
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "comp_key": "renegade|k_da|true_damage::evelynn",
+      "traits": [
+        "renegade",
+        "k_da",
+        "true_damage"
+      ],
+      "carry_id": "evelynn",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 2.67,
+      "top4_rate": 1.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "hand_of_justice",
+          "count": 3
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 3
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "jazz|swiftstriker|pentakill::kayle",
+      "traits": [
+        "jazz",
+        "swiftstriker",
+        "pentakill"
+      ],
+      "carry_id": "kayle",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 3.67,
+      "top4_rate": 1.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 5
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 2
+        },
+        {
+          "item_id": "void_staff",
+          "count": 2
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "comp_key": "bodyguard|k_da|edm::vi",
+      "traits": [
+        "bodyguard",
+        "k_da",
+        "edm"
+      ],
+      "carry_id": "vi",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 4.33,
+      "top4_rate": 0.6667,
+      "win_rate": 0.3333,
+      "top_items_json": [
+        {
+          "item_id": "titan_s_resolve",
+          "count": 4
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 4
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3
+        },
+        {
+          "item_id": "void_staff",
+          "count": 3
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "rock|arcanist|frontman::aurora",
+      "traits": [
+        "rock",
+        "arcanist",
+        "frontman"
+      ],
+      "carry_id": "aurora",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 4.33,
+      "top4_rate": 0.6667,
+      "win_rate": 0.3333,
+      "top_items_json": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3
+        },
+        {
+          "item_id": "crownguard",
+          "count": 2
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 2
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "comp_key": "rock|arcanist|frontman::pyke",
+      "traits": [
+        "rock",
+        "arcanist",
+        "frontman"
+      ],
+      "carry_id": "pyke",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 5.0,
+      "top4_rate": 0.3333,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "thief_s_gloves",
+          "count": 4
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 4
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "void_staff",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "comp_key": "juggernaut|beach_pop|pentakill::graves",
+      "traits": [
+        "juggernaut",
+        "beach_pop",
+        "pentakill"
+      ],
+      "carry_id": "graves",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 7.0,
+      "top4_rate": 0.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 3
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 2
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 2
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 2
+        },
+        {
+          "item_id": "crownguard",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "comp_key": "illbeats|k_da|bodyguard::ahri",
+      "traits": [
+        "illbeats",
+        "k_da",
+        "bodyguard"
+      ],
+      "carry_id": "ahri",
+      "patch": "19.2b (Set 19)",
+      "region": "vn2",
+      "sample_size": 3,
+      "avg_placement": 7.33,
+      "top4_rate": 0.0,
+      "win_rate": 0.0,
+      "top_items_json": [
+        {
+          "item_id": "sterak_s_gage",
+          "count": 5
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4
+        },
+        {
+          "item_id": "illbeats_emblem",
+          "count": 3
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 3
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 2
+        }
+      ]
+    }
+  ],
+  "unit_item_stats": {
+    "leona": {
+      "sample_size": 64,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 24,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 14,
+          "pick_rate": 0.219
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 14,
+          "pick_rate": 0.219
+        },
+        {
+          "item_id": "crownguard",
+          "count": 13,
+          "pick_rate": 0.203
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 11,
+          "pick_rate": 0.172
+        }
+      ]
+    },
+    "yuumi": {
+      "sample_size": 59,
+      "top_items": [
+        {
+          "item_id": "void_staff",
+          "count": 26,
+          "pick_rate": 0.441
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 20,
+          "pick_rate": 0.339
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 18,
+          "pick_rate": 0.305
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 16,
+          "pick_rate": 0.271
+        },
+        {
+          "item_id": "red_buff",
+          "count": 14,
+          "pick_rate": 0.237
+        }
+      ]
+    },
+    "garen": {
+      "sample_size": 43,
+      "top_items": [
+        {
+          "item_id": "sterak_s_gage",
+          "count": 35,
+          "pick_rate": 0.814
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 33,
+          "pick_rate": 0.767
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 10,
+          "pick_rate": 0.233
+        },
+        {
+          "item_id": "crownguard",
+          "count": 9,
+          "pick_rate": 0.209
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 7,
+          "pick_rate": 0.163
+        }
+      ]
+    },
+    "yorick": {
+      "sample_size": 42,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 18,
+          "pick_rate": 0.429
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 18,
+          "pick_rate": 0.429
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 14,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 12,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "crownguard",
+          "count": 11,
+          "pick_rate": 0.262
+        }
+      ]
+    },
+    "bard": {
+      "sample_size": 41,
+      "top_items": [
+        {
+          "item_id": "void_staff",
+          "count": 22,
+          "pick_rate": 0.537
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 20,
+          "pick_rate": 0.488
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 12,
+          "pick_rate": 0.293
+        },
+        {
+          "item_id": "red_buff",
+          "count": 9,
+          "pick_rate": 0.22
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 5,
+          "pick_rate": 0.122
+        }
+      ]
+    },
+    "aurora": {
+      "sample_size": 38,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 18,
+          "pick_rate": 0.474
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 16,
+          "pick_rate": 0.421
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 8,
+          "pick_rate": 0.211
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 7,
+          "pick_rate": 0.184
+        },
+        {
+          "item_id": "nashor_s_tooth",
+          "count": 6,
+          "pick_rate": 0.158
+        }
+      ]
+    },
+    "ahri": {
+      "sample_size": 37,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 31,
+          "pick_rate": 0.838
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 17,
+          "pick_rate": 0.459
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 9,
+          "pick_rate": 0.243
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 9,
+          "pick_rate": 0.243
+        },
+        {
+          "item_id": "nashor_s_tooth",
+          "count": 8,
+          "pick_rate": 0.216
+        }
+      ]
+    },
+    "braum": {
+      "sample_size": 37,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 23,
+          "pick_rate": 0.622
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 12,
+          "pick_rate": 0.324
+        },
+        {
+          "item_id": "crownguard",
+          "count": 8,
+          "pick_rate": 0.216
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 7,
+          "pick_rate": 0.189
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 7,
+          "pick_rate": 0.189
+        }
+      ]
+    },
+    "graves": {
+      "sample_size": 36,
+      "top_items": [
+        {
+          "item_id": "hand_of_justice",
+          "count": 13,
+          "pick_rate": 0.361
+        },
+        {
+          "item_id": "deathblade",
+          "count": 13,
+          "pick_rate": 0.361
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 12,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 8,
+          "pick_rate": 0.222
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 5,
+          "pick_rate": 0.139
+        }
+      ]
+    },
+    "locke": {
+      "sample_size": 35,
+      "top_items": [
+        {
+          "item_id": "thief_s_gloves",
+          "count": 11,
+          "pick_rate": 0.314
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 9,
+          "pick_rate": 0.257
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 8,
+          "pick_rate": 0.229
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 4,
+          "pick_rate": 0.114
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 4,
+          "pick_rate": 0.114
+        }
+      ]
+    },
+    "seraphine": {
+      "sample_size": 35,
+      "top_items": [
+        {
+          "item_id": "morellonomicon",
+          "count": 24,
+          "pick_rate": 0.686
+        },
+        {
+          "item_id": "void_staff",
+          "count": 21,
+          "pick_rate": 0.6
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 13,
+          "pick_rate": 0.371
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 6,
+          "pick_rate": 0.171
+        },
+        {
+          "item_id": "blighting_jewel",
+          "count": 5,
+          "pick_rate": 0.143
+        }
+      ]
+    },
+    "k_sante": {
+      "sample_size": 34,
+      "top_items": [
+        {
+          "item_id": "thief_s_gloves",
+          "count": 7,
+          "pick_rate": 0.206
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 7,
+          "pick_rate": 0.206
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 5,
+          "pick_rate": 0.147
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 5,
+          "pick_rate": 0.147
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 5,
+          "pick_rate": 0.147
+        }
+      ]
+    },
+    "smeech": {
+      "sample_size": 34,
+      "top_items": [
+        {
+          "item_id": "edge_of_night",
+          "count": 9,
+          "pick_rate": 0.265
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 9,
+          "pick_rate": 0.265
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 7,
+          "pick_rate": 0.206
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 6,
+          "pick_rate": 0.176
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 4,
+          "pick_rate": 0.118
+        }
+      ]
+    },
+    "swain": {
+      "sample_size": 34,
+      "top_items": [
+        {
+          "item_id": "ionic_spark",
+          "count": 7,
+          "pick_rate": 0.206
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4,
+          "pick_rate": 0.118
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 4,
+          "pick_rate": 0.118
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 3,
+          "pick_rate": 0.088
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 3,
+          "pick_rate": 0.088
+        }
+      ]
+    },
+    "jax": {
+      "sample_size": 33,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 31,
+          "pick_rate": 0.939
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 29,
+          "pick_rate": 0.879
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 25,
+          "pick_rate": 0.758
+        },
+        {
+          "item_id": "seeker_s_armguard",
+          "count": 2,
+          "pick_rate": 0.061
+        },
+        {
+          "item_id": "lich_bane",
+          "count": 2,
+          "pick_rate": 0.061
+        }
+      ]
+    },
+    "mel": {
+      "sample_size": 33,
+      "top_items": [
+        {
+          "item_id": "void_staff",
+          "count": 7,
+          "pick_rate": 0.212
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 6,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "red_buff",
+          "count": 6,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 5,
+          "pick_rate": 0.152
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 5,
+          "pick_rate": 0.152
+        }
+      ]
+    },
+    "nasus": {
+      "sample_size": 32,
+      "top_items": [
+        {
+          "item_id": "warmog_s_armor",
+          "count": 14,
+          "pick_rate": 0.438
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 10,
+          "pick_rate": 0.312
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 9,
+          "pick_rate": 0.281
+        },
+        {
+          "item_id": "crownguard",
+          "count": 8,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 6,
+          "pick_rate": 0.188
+        }
+      ]
+    },
+    "shyvana": {
+      "sample_size": 32,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 23,
+          "pick_rate": 0.719
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 16,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 10,
+          "pick_rate": 0.312
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 9,
+          "pick_rate": 0.281
+        },
+        {
+          "item_id": "crownguard",
+          "count": 9,
+          "pick_rate": 0.281
+        }
+      ]
+    },
+    "vayne": {
+      "sample_size": 32,
+      "top_items": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 20,
+          "pick_rate": 0.625
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 12,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 11,
+          "pick_rate": 0.344
+        },
+        {
+          "item_id": "kraken_s_fury",
+          "count": 10,
+          "pick_rate": 0.312
+        },
+        {
+          "item_id": "deathblade",
+          "count": 4,
+          "pick_rate": 0.125
+        }
+      ]
+    },
+    "jinx": {
+      "sample_size": 31,
+      "top_items": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 28,
+          "pick_rate": 0.903
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 22,
+          "pick_rate": 0.71
+        },
+        {
+          "item_id": "kraken_s_fury",
+          "count": 10,
+          "pick_rate": 0.323
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 9,
+          "pick_rate": 0.29
+        },
+        {
+          "item_id": "deathblade",
+          "count": 8,
+          "pick_rate": 0.258
+        }
+      ]
+    },
+    "kayle": {
+      "sample_size": 30,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 24,
+          "pick_rate": 0.8
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 16,
+          "pick_rate": 0.533
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 11,
+          "pick_rate": 0.367
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 5,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "red_buff",
+          "count": 5,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "galio": {
+      "sample_size": 29,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 7,
+          "pick_rate": 0.241
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 6,
+          "pick_rate": 0.207
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 5,
+          "pick_rate": 0.172
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 4,
+          "pick_rate": 0.138
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 4,
+          "pick_rate": 0.138
+        }
+      ]
+    },
+    "draven": {
+      "sample_size": 27,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 16,
+          "pick_rate": 0.593
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 15,
+          "pick_rate": 0.556
+        },
+        {
+          "item_id": "deathblade",
+          "count": 9,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 8,
+          "pick_rate": 0.296
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 6,
+          "pick_rate": 0.222
+        }
+      ]
+    },
+    "gragas": {
+      "sample_size": 27,
+      "top_items": [
+        {
+          "item_id": "evenshroud",
+          "count": 16,
+          "pick_rate": 0.593
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 10,
+          "pick_rate": 0.37
+        },
+        {
+          "item_id": "crownguard",
+          "count": 8,
+          "pick_rate": 0.296
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 7,
+          "pick_rate": 0.259
+        },
+        {
+          "item_id": "dragon_s_claw",
+          "count": 6,
+          "pick_rate": 0.222
+        }
+      ]
+    },
+    "qiyana": {
+      "sample_size": 27,
+      "top_items": [
+        {
+          "item_id": "hand_of_justice",
+          "count": 25,
+          "pick_rate": 0.926
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 24,
+          "pick_rate": 0.889
+        },
+        {
+          "item_id": "deathblade",
+          "count": 6,
+          "pick_rate": 0.222
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 5,
+          "pick_rate": 0.185
+        },
+        {
+          "item_id": "radiant_hand_of_justice",
+          "count": 3,
+          "pick_rate": 0.111
+        }
+      ]
+    },
+    "zac": {
+      "sample_size": 27,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 14,
+          "pick_rate": 0.519
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 11,
+          "pick_rate": 0.407
+        },
+        {
+          "item_id": "crownguard",
+          "count": 10,
+          "pick_rate": 0.37
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 9,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 7,
+          "pick_rate": 0.259
+        }
+      ]
+    },
+    "alistar": {
+      "sample_size": 26,
+      "top_items": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 35,
+          "pick_rate": 1.346
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 8,
+          "pick_rate": 0.308
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 7,
+          "pick_rate": 0.269
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 5,
+          "pick_rate": 0.192
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3,
+          "pick_rate": 0.115
+        }
+      ]
+    },
+    "evelynn": {
+      "sample_size": 26,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 17,
+          "pick_rate": 0.654
+        },
+        {
+          "item_id": "nashor_s_tooth",
+          "count": 9,
+          "pick_rate": 0.346
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 8,
+          "pick_rate": 0.308
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 7,
+          "pick_rate": 0.269
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 6,
+          "pick_rate": 0.231
+        }
+      ]
+    },
+    "kai_sa": {
+      "sample_size": 26,
+      "top_items": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 19,
+          "pick_rate": 0.731
+        },
+        {
+          "item_id": "gambler_s_blade",
+          "count": 10,
+          "pick_rate": 0.385
+        },
+        {
+          "item_id": "kraken_s_fury",
+          "count": 9,
+          "pick_rate": 0.346
+        },
+        {
+          "item_id": "illbeats_emblem",
+          "count": 7,
+          "pick_rate": 0.269
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 5,
+          "pick_rate": 0.192
+        }
+      ]
+    },
+    "pyke": {
+      "sample_size": 25,
+      "top_items": [
+        {
+          "item_id": "edge_of_night",
+          "count": 10,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 7,
+          "pick_rate": 0.28
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 5,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 5,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 5,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "aphelios": {
+      "sample_size": 24,
+      "top_items": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 17,
+          "pick_rate": 0.708
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 14,
+          "pick_rate": 0.583
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 9,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "kraken_s_fury",
+          "count": 7,
+          "pick_rate": 0.292
+        },
+        {
+          "item_id": "deathblade",
+          "count": 5,
+          "pick_rate": 0.208
+        }
+      ]
+    },
+    "vladimir": {
+      "sample_size": 24,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 8,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "red_buff",
+          "count": 7,
+          "pick_rate": 0.292
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 6,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 5,
+          "pick_rate": 0.208
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 5,
+          "pick_rate": 0.208
+        }
+      ]
+    },
+    "ekko": {
+      "sample_size": 22,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 9,
+          "pick_rate": 0.409
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 5,
+          "pick_rate": 0.227
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 5,
+          "pick_rate": 0.227
+        },
+        {
+          "item_id": "crownguard",
+          "count": 4,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3,
+          "pick_rate": 0.136
+        }
+      ]
+    },
+    "yone": {
+      "sample_size": 20,
+      "top_items": [
+        {
+          "item_id": "hand_of_justice",
+          "count": 6,
+          "pick_rate": 0.3
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 5,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 5,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 5,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 4,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "miss_fortune": {
+      "sample_size": 18,
+      "top_items": [
+        {
+          "item_id": "last_whisper",
+          "count": 8,
+          "pick_rate": 0.444
+        },
+        {
+          "item_id": "red_buff",
+          "count": 6,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 5,
+          "pick_rate": 0.278
+        },
+        {
+          "item_id": "ionic_spark_emblem",
+          "count": 4,
+          "pick_rate": 0.222
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 3,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "twisted_fate": {
+      "sample_size": 18,
+      "top_items": [
+        {
+          "item_id": "last_whisper",
+          "count": 5,
+          "pick_rate": 0.278
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 5,
+          "pick_rate": 0.278
+        },
+        {
+          "item_id": "red_buff",
+          "count": 4,
+          "pick_rate": 0.222
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 3,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 3,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "kennen": {
+      "sample_size": 17,
+      "top_items": [
+        {
+          "item_id": "thief_s_gloves",
+          "count": 5,
+          "pick_rate": 0.294
+        },
+        {
+          "item_id": "da_tacticianscape",
+          "count": 3,
+          "pick_rate": 0.176
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3,
+          "pick_rate": 0.176
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 2,
+          "pick_rate": 0.118
+        },
+        {
+          "item_id": "bramble_vest",
+          "count": 2,
+          "pick_rate": 0.118
+        }
+      ]
+    },
+    "xayah": {
+      "sample_size": 17,
+      "top_items": [
+        {
+          "item_id": "infinity_edge",
+          "count": 12,
+          "pick_rate": 0.706
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 8,
+          "pick_rate": 0.471
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 8,
+          "pick_rate": 0.471
+        },
+        {
+          "item_id": "deathblade",
+          "count": 5,
+          "pick_rate": 0.294
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 3,
+          "pick_rate": 0.176
+        }
+      ]
+    },
+    "amumu": {
+      "sample_size": 16,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 15,
+          "pick_rate": 0.938
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 7,
+          "pick_rate": 0.438
+        },
+        {
+          "item_id": "crownguard",
+          "count": 6,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 4,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 3,
+          "pick_rate": 0.188
+        }
+      ]
+    },
+    "thresh": {
+      "sample_size": 16,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 13,
+          "pick_rate": 0.812
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 10,
+          "pick_rate": 0.625
+        },
+        {
+          "item_id": "crownguard",
+          "count": 10,
+          "pick_rate": 0.625
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 3,
+          "pick_rate": 0.188
+        },
+        {
+          "item_id": "protector_s_vow",
+          "count": 2,
+          "pick_rate": 0.125
+        }
+      ]
+    },
+    "jhin": {
+      "sample_size": 15,
+      "top_items": [
+        {
+          "item_id": "infinity_edge",
+          "count": 13,
+          "pick_rate": 0.867
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 5,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 5,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 3,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "hitmaker_emblem",
+          "count": 3,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "nidalee": {
+      "sample_size": 15,
+      "top_items": [
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 6,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 6,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "pentakill_emblem",
+          "count": 3,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "void_staff",
+          "count": 3,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "lucian": {
+      "sample_size": 14,
+      "top_items": [
+        {
+          "item_id": "da_tacticianscrown",
+          "count": 3,
+          "pick_rate": 0.214
+        },
+        {
+          "item_id": "last_whisper",
+          "count": 2,
+          "pick_rate": 0.143
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 2,
+          "pick_rate": 0.143
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 2,
+          "pick_rate": 0.143
+        },
+        {
+          "item_id": "manager_emblem",
+          "count": 2,
+          "pick_rate": 0.143
+        }
+      ]
+    },
+    "rakan": {
+      "sample_size": 14,
+      "top_items": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 3,
+          "pick_rate": 0.214
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 2,
+          "pick_rate": 0.143
+        }
+      ]
+    },
+    "rell": {
+      "sample_size": 14,
+      "top_items": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 5,
+          "pick_rate": 0.357
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "ionic_spark",
+          "count": 3,
+          "pick_rate": 0.214
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 3,
+          "pick_rate": 0.214
+        }
+      ]
+    },
+    "vi": {
+      "sample_size": 14,
+      "top_items": [
+        {
+          "item_id": "bloodthirster",
+          "count": 6,
+          "pick_rate": 0.429
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 5,
+          "pick_rate": 0.357
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 4,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 3,
+          "pick_rate": 0.214
+        },
+        {
+          "item_id": "bodyguard_emblem",
+          "count": 2,
+          "pick_rate": 0.143
+        }
+      ]
+    },
+    "dr_mundo": {
+      "sample_size": 12,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 7,
+          "pick_rate": 0.583
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 5,
+          "pick_rate": 0.417
+        },
+        {
+          "item_id": "crownguard",
+          "count": 3,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 3,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 2,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "wukong": {
+      "sample_size": 12,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 12,
+          "pick_rate": 1.0
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 4,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 3,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "crownguard",
+          "count": 3,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 2,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "yasuo": {
+      "sample_size": 12,
+      "top_items": [
+        {
+          "item_id": "edge_of_night",
+          "count": 6,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 6,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 4,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "deathblade",
+          "count": 2,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 2,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "alune": {
+      "sample_size": 11,
+      "top_items": [
+        {
+          "item_id": "red_buff",
+          "count": 4,
+          "pick_rate": 0.364
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3,
+          "pick_rate": 0.273
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 2,
+          "pick_rate": 0.182
+        }
+      ]
+    },
+    "lillia": {
+      "sample_size": 11,
+      "top_items": [
+        {
+          "item_id": "thief_s_gloves",
+          "count": 5,
+          "pick_rate": 0.455
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "hextech_gunblade",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "warmog_s_armor",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "bloodthirster",
+          "count": 2,
+          "pick_rate": 0.182
+        }
+      ]
+    },
+    "nunu_willump": {
+      "sample_size": 11,
+      "top_items": [
+        {
+          "item_id": "void_staff",
+          "count": 3,
+          "pick_rate": 0.273
+        },
+        {
+          "item_id": "ionic_spark_emblem",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "thief_s_gloves",
+          "count": 2,
+          "pick_rate": 0.182
+        },
+        {
+          "item_id": "heartsteel_emblem",
+          "count": 2,
+          "pick_rate": 0.182
+        }
+      ]
+    },
+    "gwen": {
+      "sample_size": 10,
+      "top_items": [
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 3,
+          "pick_rate": 0.3
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 2,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 2,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "void_staff",
+          "count": 2,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "red_buff",
+          "count": 2,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "mordekaiser": {
+      "sample_size": 10,
+      "top_items": [
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 10,
+          "pick_rate": 1.0
+        },
+        {
+          "item_id": "edge_of_night",
+          "count": 8,
+          "pick_rate": 0.8
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 2,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 2,
+          "pick_rate": 0.2
+        },
+        {
+          "item_id": "quicksilver",
+          "count": 2,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "senna": {
+      "sample_size": 9,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 11,
+          "pick_rate": 1.222
+        },
+        {
+          "item_id": "infinity_edge",
+          "count": 6,
+          "pick_rate": 0.667
+        },
+        {
+          "item_id": "gold_collector",
+          "count": 3,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "deathblade",
+          "count": 2,
+          "pick_rate": 0.222
+        },
+        {
+          "item_id": "radiant_spear_of_shojin",
+          "count": 1,
+          "pick_rate": 0.111
+        }
+      ]
+    },
+    "akali_true_damage": {
+      "sample_size": 8,
+      "top_items": [
+        {
+          "item_id": "edge_of_night",
+          "count": 3,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "quicksilver",
+          "count": 2,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "void_staff",
+          "count": 2,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 2,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "morellonomicon",
+          "count": 2,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "annie": {
+      "sample_size": 8,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "crownguard",
+          "count": 4,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 2,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 1,
+          "pick_rate": 0.125
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 1,
+          "pick_rate": 0.125
+        }
+      ]
+    },
+    "lee_sin": {
+      "sample_size": 8,
+      "top_items": [
+        {
+          "item_id": "sterak_s_gage",
+          "count": 4,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "hand_of_justice",
+          "count": 3,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "da_heavenscale19_heavenlyprayer",
+          "count": 3,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "evenshroud",
+          "count": 3,
+          "pick_rate": 0.375
+        },
+        {
+          "item_id": "titan_s_resolve",
+          "count": 2,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "sona": {
+      "sample_size": 7,
+      "top_items": [
+        {
+          "item_id": "void_staff",
+          "count": 4,
+          "pick_rate": 0.571
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 3,
+          "pick_rate": 0.429
+        },
+        {
+          "item_id": "slayer_emblem",
+          "count": 2,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 2,
+          "pick_rate": 0.286
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 2,
+          "pick_rate": 0.286
+        }
+      ]
+    },
+    "ziggs": {
+      "sample_size": 6,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 3,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "luden_s_tempest",
+          "count": 1,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "red_buff",
+          "count": 1,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "da_tacticianscape",
+          "count": 1,
+          "pick_rate": 0.167
+        },
+        {
+          "item_id": "statikk_shiv",
+          "count": 1,
+          "pick_rate": 0.167
+        }
+      ]
+    },
+    "janna": {
+      "sample_size": 5,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 3,
+          "pick_rate": 0.6
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "da_heavenscale19_heavenlyprayer",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 1,
+          "pick_rate": 0.2
+        }
+      ]
+    },
+    "lulu": {
+      "sample_size": 5,
+      "top_items": [
+        {
+          "item_id": "spear_of_shojin",
+          "count": 4,
+          "pick_rate": 0.8
+        },
+        {
+          "item_id": "adaptive_helm",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "archangel_s_staff",
+          "count": 2,
+          "pick_rate": 0.4
+        },
+        {
+          "item_id": "blue_buff",
+          "count": 2,
+          "pick_rate": 0.4
+        }
+      ]
+    },
+    "ashe": {
+      "sample_size": 4,
+      "top_items": [
+        {
+          "item_id": "infinity_edge",
+          "count": 4,
+          "pick_rate": 1.0
+        },
+        {
+          "item_id": "giant_slayer",
+          "count": 2,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "striker_s_flail",
+          "count": 2,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "rapid_firecannon",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "fishbones",
+          "count": 1,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "illaoi": {
+      "sample_size": 4,
+      "top_items": [
+        {
+          "item_id": "protector_s_vow",
+          "count": 3,
+          "pick_rate": 0.75
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "rock_emblem",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 1,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "kobuko": {
+      "sample_size": 4,
+      "top_items": [
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 4,
+          "pick_rate": 1.0
+        },
+        {
+          "item_id": "steadfast_heart",
+          "count": 2,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "sterak_s_gage",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "dragon_s_claw",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "spirit_visage",
+          "count": 1,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "tibbers": {
+      "sample_size": 4,
+      "top_items": [
+        {
+          "item_id": "spirit_visage",
+          "count": 2,
+          "pick_rate": 0.5
+        },
+        {
+          "item_id": "gargoyle_stoneplate",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "bramble_vest",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "sunfire_cape",
+          "count": 1,
+          "pick_rate": 0.25
+        },
+        {
+          "item_id": "guinsoo_s_rageblade",
+          "count": 1,
+          "pick_rate": 0.25
+        }
+      ]
+    },
+    "karthus": {
+      "sample_size": 3,
+      "top_items": [
+        {
+          "item_id": "red_buff",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "da_tacticianscape",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "spear_of_shojin",
+          "count": 1,
+          "pick_rate": 0.333
+        }
+      ]
+    },
+    "malzahar": {
+      "sample_size": 3,
+      "top_items": [
+        {
+          "item_id": "jeweled_gauntlet",
+          "count": 3,
+          "pick_rate": 1.0
+        },
+        {
+          "item_id": "rabadon_s_deathcap",
+          "count": 2,
+          "pick_rate": 0.667
+        },
+        {
+          "item_id": "hextech_gunblade",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "red_buff",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "swiftstriker_emblem",
+          "count": 1,
+          "pick_rate": 0.333
+        }
+      ]
+    },
+    "syndra": {
+      "sample_size": 3,
+      "top_items": [
+        {
+          "item_id": "slayer_emblem",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "void_staff",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "nashor_s_tooth",
+          "count": 1,
+          "pick_rate": 0.333
+        },
+        {
+          "item_id": "archangel_s_staff",
+          "count": 1,
+          "pick_rate": 0.333
+        }
+      ]
+    }
+  }
+}

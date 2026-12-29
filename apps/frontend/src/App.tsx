@@ -16,7 +16,7 @@ import {
 } from './builder/boardRules';
 import { SET19_META_COMP_DEFS } from './demo/demoData';
 import { loadSet19FullData, type Set19FullData } from './demo/set19FullLoader';
-import { normalizeQuery } from './demo/demoEngine';
+import { normalizeSearchText as normalizeQuery } from './builder/smartSearch';
 
 const LANG_STORAGE_KEY = 'hexline_lang_v1';
 

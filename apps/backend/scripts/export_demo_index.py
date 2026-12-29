@@ -39,10 +39,10 @@ LOCAL_ICONS_ROOT = REPO_ROOT / "apps" / "frontend" / "public" / "icons"
 
 
 def resolve_icon_path(kind: str, entity_id: str, remote_url: str) -> str:
-    """Prefer bundled local 64x64 WebP icon; fall back to remote CDragon URL."""
+    """Prefer bundled local HD WebP icon with cache-bust ?v=2; fall back to remote CDragon URL."""
     local_file = LOCAL_ICONS_ROOT / kind / f"{entity_id}.webp"
     if local_file.exists() and local_file.stat().st_size > 0:
-        return f"/icons/{kind}/{entity_id}.webp"
+        return f"/icons/{kind}/{entity_id}.webp?v=2"
     return remote_url
 
 _ROW_RE = re.compile(r"<row>(.*?)</row>", re.IGNORECASE | re.DOTALL)

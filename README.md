@@ -21,7 +21,7 @@
 |---|---|---|
 | **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
 | **`Coach`** | Situational decision engine | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). Scores Set 19 lines into `PRIMARY`, `OPTION 2`, `PIVOT FALLBACK`, and `Risk` trade-offs in EN or VI. |
-| **`Builder`** (default) | TFT In-Game Muscle-Memory HUD (`375px–2560px`) | **318 local `64×64` WebP icons (`0` broken)**, Stage/Round Timeline (`Aug / Car / PvE / PvP`), **5 Gold Interest Pillars (`10g..50g` / `C10`)**, **My Components + Completed Item Bag + 5 Consumables (`Nam Châm`, `Búa Rèn`, `Nhân Bản`, `NB Nhỏ`, `Đe Rèn`)**, **Radiant 1-click upgrade (`36` pairs)**, **Unique item guard**, **Deep Augment Inspector** (`+1` trait, `Cap 7/10`, `Gốc+Đồ+Lõi` stats, one-click `+g/+HP/+XP`, `2-1/3-2/4-2` amber cues), **Universal Smart Fuzzy Search** (typos/aliases/VI), **Shop/Econ Dock** (`XP bar`, `% Shop`, `Mua XP -4g`, `Đổi lại -2g`), **9-slot Bench + `Gộp X★` + Roll Odds**, **6 Positioning Presets** & Enemy Counter-Coach. |
+| **`Builder`** (default) | Zero-Scroll `100dvh` TFT HUD (`375px–2560px`) | **318 HD WebP icons (`1.28 MiB`, `160×160` champs, `brokenIcons: 0`)**, **Real `VN2 Cao Thủ · n=320` snapshot**, **unclipped `12px–13px` 1-click stars & `24px–28px` direct-drag items**, **Portal-safe popovers**, **5 Gold Interest Pillars (`10g..50g` / `C10`)**, **5 Consumables (`Tháo / Rèn / NB / NB3 / Đe`)**, **36 Radiant pairs**, **Unique item guard**, **Deep Augment Inspector**, **Smart Fuzzy Search**, pinned **Shop/Econ Dock** (`XP bar`, `% Shop`, `Mua XP -4g`, `Đổi lại -2g`), **9-slot Bench + `Gộp X★`**, **6 Positioning Presets** & top-bar **`Coach Cao Thủ`** drawer. |
 
 > **Backend API Compatibility:** Internal `/api/chat` contract keeps `mode: 'normal' | 'rag' | 'coach'` intact. When `LOCAL` mode is active, a compact `Direct LLM` toggle beside the Composer exposes raw Ollama free-chat without taking a top-level tab slot.
 
@@ -38,9 +38,9 @@
 | **Augments** | **391** (incl. `9` Prismatic Tour & `7` Hero augments) | CDragon `DA_` namespace |
 | **Champion Unlocks** | **32 / 32** EN + VI quests + reverse `Catalyst -> Unlocks` links | [`tft_set19_mechanics_19_2b.json`](./apps/backend/data/tft_set19_mechanics_19_2b.json) |
 | **Prismatic Tour Quests** | **5 / 5** (Heartsteel, Ionic Spark, K/DA, Pentakill, True Damage) | EN + VI |
-| **Official Icons** | **318 local `64×64` WebP** (`94` champs · `50` traits · `158` items · `16` featured augs) + CDragon fallback | `brokenIcons: 0` across all 6 viewports |
-| **Challenger Encyclopedia** | **8 bilingual chapters** (`30g Rule`, `1 Econ + 2 Combat`, `<30 HP`, positioning, Set 19 mastery) | [`tftEncyclopedia.ts`](./apps/frontend/src/builder/tftEncyclopedia.ts) (no fake winrates) |
-| **Riot Match-V1 ETL Scaffold** | Schema [`0006_tft_match_stats.sql`](./supabase/migrations/0006_tft_match_stats.sql) + [`riot_match_pipeline.py`](./apps/backend/scripts/riot_match_pipeline.py) | Dry-run PASS (zero fabricated live stats) |
+| **Official Icons** | **318 HD local WebP (`1.28 MiB`, `?v=2`)** — `160×160` champs · `96×96` items/augs · `64×64` traits | `brokenIcons: 0`, `minChampNaturalW: 160` |
+| **Challenger Encyclopedia** | **8 bilingual chapters** synced to `econEngine` & `rollOddsEngine` (Tailoring, Pool Thinning, Open Fort, `<30 HP`, Dual Akali) | [`tftEncyclopedia.ts`](./apps/frontend/src/builder/tftEncyclopedia.ts) |
+| **Real `VN2` Challenger Snapshot** | **40 Ranked Set 19 matches / 320 boards** (`26` comps, `69` units w/ finished items, zero PUUIDs/keys) | [`vn2_challenger_snapshot.json`](./apps/frontend/public/data/vn2_challenger_snapshot.json) |
 
 ---
 
@@ -68,11 +68,11 @@ flowchart LR
 
 | Check | Result | Evidence |
 |---|---|---|
-| **Set 19 Backend Suite (`pytest`)** | **31 / 31 PASS** (0.73s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_riot_match_pipeline.py`](./apps/backend/tests/test_riot_match_pipeline.py) |
+| **Set 19 Backend Suite (`pytest`)** | **32 / 32 PASS** (0.82s, Python 3.11 — incl. HD WebP dimensions & VN2 hygiene) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_riot_match_pipeline.py`](./apps/backend/tests/test_riot_match_pipeline.py) |
 | **Pure-TS Builder Engine Tests** | **11 / 11 PASS** (`smartSearch`, deep augs, 36 Radiant pairs, consumables, Encyclopedia, Econ/Roll/Bench/Presets) | [`runBuilderTests.ts`](./apps/frontend/src/builder/runBuilderTests.ts) |
 | **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, JS `649.85 kB` (`199.79 kB` gzip), CSS `54.51 kB` (`10.12 kB` gzip), `0 KB` DnD libs | [`apps/frontend/`](./apps/frontend) |
-| **Full-Match Sim (`2-1 -> 5-1`) & 6-Viewport QA** | **DOM `675` (`Basic`) / `819` (`Pro`), `brokenIcons: 0`, `0` overflow/errors/blur/`1c..7c` leaks** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, **0 warnings** (`index.js` **`141.28 kB / 42.13 kB gzip`**, code-split across 12 chunks, `0 KB` DnD libs) | [`apps/frontend/`](./apps/frontend) |
+| **Zero-Scroll `100dvh` & 6-Viewport QA** | **`DOM 877`, `brokenIcons: 0`, `bottomVoid <= 10px`, `item 24–28px`, `0` overflow/errors/blur** | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **n8n workflow JSON validation** | **4 / 4 valid**, 0 duplicate keys | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Secret audit (`git log -p -- infra/.env`)** | **0 real secrets leaked**; `infra/.env` untracked | Repo hygiene pass |
 

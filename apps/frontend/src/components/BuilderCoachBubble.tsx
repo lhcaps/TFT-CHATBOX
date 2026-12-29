@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, MessageSquare, Send, X } from 'lucide-react';
+import { ImagePlus, Send, X } from 'lucide-react';
 import type { UiLang } from '../api/types';
 import type { HexUnit } from '../builder/boardRules';
 import {
@@ -52,6 +52,9 @@ interface BuilderCoachBubbleProps {
   lang: UiLang;
   isDemoMode: boolean;
   boardFingerprint: string;
+  open: boolean;
+  onClose: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onApplyLayout: (nextUnits: HexUnit[]) => void;
 }
 
@@ -66,10 +69,11 @@ export function BuilderCoachBubble({
   lang,
   isDemoMode,
   boardFingerprint,
+  open,
+  onClose,
+  onDirtyChange,
   onApplyLayout,
 }: BuilderCoachBubbleProps) {
-  const [open, setOpen] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [seenFp, setSeenFp] = useState(boardFingerprint);
   const [messages, setMessages] = useState<CoachMsg[]>([]);
   const [input, setInput] = useState('');
@@ -79,10 +83,10 @@ export function BuilderCoachBubble({
 
   useEffect(() => {
     if (boardFingerprint !== seenFp) {
-      if (!open) setDirty(true);
+      if (!open) onDirtyChange?.(true);
       setSeenFp(boardFingerprint);
     }
-  }, [boardFingerprint, seenFp, open]);
+  }, [boardFingerprint, seenFp, open, onDirtyChange]);
 
   const briefing = useMemo(() => buildLiveBriefing(context, lang), [context, lang]);
   const quickPrompts = useMemo(() => deriveQuickPrompts(context, lang), [context, lang]);
@@ -153,29 +157,13 @@ export function BuilderCoachBubble({
     }
   };
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-          setDirty(false);
-        }}
-        aria-label={lang === 'vi' ? 'Mở Coach Cao Thủ' : 'Open Challenger Coach'}
-        className="fixed bottom-4 right-4 z-30 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full border border-amber-border bg-amber-accent text-[oklch(0.16_0.015_70)] font-semibold text-xs active:scale-[0.97] transition-transform duration-150 cursor-pointer"
-      >
-        <MessageSquare className="w-4 h-4" strokeWidth={1.9} />
-        <span>Coach</span>
-        {dirty && <span className="w-2 h-2 rounded-full bg-[oklch(0.16_0.015_70)]" />}
-      </button>
-    );
-  }
+  if (!open) return null;
 
   return (
     <div
       role="dialog"
       aria-label={lang === 'vi' ? 'Coach Cao Thủ' : 'Challenger Coach'}
-      className="fixed inset-x-2 bottom-2 max-h-[82dvh] sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[clamp(320px,26vw,440px)] sm:h-[min(640px,calc(100dvh-88px))] z-40 flex flex-col rounded-xl border border-border-strong bg-sidebar overflow-hidden"
+      className="fixed inset-x-2 bottom-2 max-h-[82dvh] sm:inset-x-auto sm:bottom-[calc(var(--dock-h)+14px)] sm:right-4 sm:w-[clamp(330px,26vw,440px)] sm:h-[min(520px,calc(100dvh-var(--dock-h)-110px))] z-50 flex flex-col rounded-xl border border-border-strong bg-sidebar overflow-hidden shadow-2xl"
     >
       <div className="shrink-0 flex items-center justify-between px-3 py-2 border-b border-border bg-elevated">
         <div className="flex items-center gap-2">
@@ -183,13 +171,13 @@ export function BuilderCoachBubble({
           <span className="text-xs font-semibold text-ink">
             {lang === 'vi' ? 'Coach Cao Thủ' : 'Challenger Coach'}
           </span>
-          <span className="font-mono text-[10px] text-ink-muted tabular-nums">
+          <span className="font-mono text-[11px] text-ink-muted tabular-nums">
             {context.units.length}/{context.level}
           </span>
         </div>
         <button
           type="button"
-          onClick={() => setOpen(false)}
+          onClick={onClose}
           aria-label="Close coach"
           className="p-1 rounded text-ink-muted hover:text-ink cursor-pointer"
         >

@@ -93,23 +93,45 @@ body {
   );
 }
 
+:root {
+  --header-h: 45px;
+  --ui-xs: clamp(11px, 0.72vw, 13px);
+  --ui-sm: clamp(12px, 0.82vw, 14.5px);
+  --ui-base: clamp(13px, 0.92vw, 16px);
+  --ui-btn-h: clamp(28px, 2.1vw, 36px);
+  --dock-h: clamp(195px, 26dvh, 320px);
+}
+
 /* Pure CSS 4x7 TFT hex geometry & paint isolation for weak-PC 60fps */
 .hex-clip {
   clip-path: polygon(50% 0%, 96% 24%, 96% 76%, 50% 100%, 4% 76%, 4% 24%);
 }
 
 .contain-box {
-  contain: layout style paint;
+  contain: layout style;
 }
 
-.hex-row-odd {
-  margin-left: calc(var(--hex-w) * 0.52);
+.ui-btn {
+  min-height: var(--ui-btn-h);
+  font-size: var(--ui-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
+.ui-text-xs {
+  font-size: var(--ui-xs);
+}
+
+.ui-text-sm {
+  font-size: var(--ui-sm);
+}
+
+/* Unclipped hex rows: vertical gap >= 10px between Row r bottom item dock & Row r+1 top star badge */
 .hex-row {
   display: flex;
   gap: var(--hex-gap);
-  margin-top: calc(var(--hex-h) * -0.2);
+  margin-top: 12px;
 }
 
 .hex-row:first-child {
@@ -119,19 +141,36 @@ body {
 /* Fluid Builder Layout (375px to 2560px) */
 .builder-shell {
   width: 100%;
-  max-width: 2400px;
+  max-width: 2560px;
   margin-inline: auto;
-  padding-inline: clamp(10px, 1.4vw, 24px);
+  padding-inline: clamp(10px, 1.1vw, 22px);
+}
+
+.builder-viewport-shell {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 0.8dvh, 12px);
+  padding-block: clamp(6px, 0.8dvh, 10px);
+  min-height: 100%;
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  .builder-viewport-shell {
+    height: calc(100dvh - var(--header-h));
+    overflow: hidden;
+  }
 }
 
 .builder-arena {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(8px, 0.9vw, 14px);
-  align-items: start;
+  gap: clamp(8px, 0.85vw, 14px);
+  align-items: stretch;
+  flex: 1 1 0%;
+  min-height: 0;
 }
 
-@media (min-width: 768px) and (max-width: 1179px) {
+@media (min-width: 768px) and (max-width: 1023px) {
   .builder-arena {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -141,12 +180,12 @@ body {
   }
 }
 
-@media (min-width: 1180px) {
+@media (min-width: 1024px) {
   .builder-arena {
     grid-template-columns:
-      minmax(215px, clamp(220px, 16vw, 295px))
+      minmax(240px, clamp(250px, 18vw, 350px))
       minmax(0, 1fr)
-      minmax(225px, clamp(235px, 16.5vw, 310px));
+      minmax(260px, clamp(275px, 19.5vw, 370px));
   }
 }
 
@@ -156,13 +195,24 @@ body {
 }
 
 .hex-board-grid {
-  --hex-gap: clamp(3px, 0.55cqi, 7px);
-  --hex-w: clamp(38px, min(12.2cqi, 13.5vh), 114px);
-  --hex-h: calc(var(--hex-w) * 1.12);
+  --hex-gap: clamp(4px, 0.65cqi, 9px);
+  --hex-w: clamp(44px, min(11.6cqi, 9.2dvh), 120px);
+  --hex-h: calc(var(--hex-w) * 1.06);
 }
 
 .hex-row-odd {
   margin-left: calc(var(--hex-w) / 2 + var(--hex-gap) / 2);
+}
+
+.shop-dock-desktop {
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  .shop-dock-desktop {
+    height: var(--dock-h);
+    overflow: hidden;
+  }
 }
 
 .utility-grid-wrap {
@@ -173,7 +223,7 @@ body {
   display: none;
 }
 
-@container (max-width: 265px) {
+@container (max-width: 270px) {
   .utility-label-full {
     display: none;
   }
@@ -182,23 +232,10 @@ body {
   }
 }
 
-.builder-tray-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: clamp(8px, 0.9vw, 14px);
-}
-
-@media (min-width: 1024px) {
-  .builder-tray-grid {
-    grid-template-columns: 1.35fr 1fr;
-    min-height: clamp(220px, 28dvh, 360px);
-  }
-}
-
 .tray-unit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(54px, 3.8vw, 76px), 1fr));
+  gap: 5px;
 }
 
 .chat-lane {

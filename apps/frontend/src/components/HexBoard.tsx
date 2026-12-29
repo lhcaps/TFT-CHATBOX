@@ -1,4 +1,5 @@
 import React, { memo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRightLeft, BookOpen, Dices, Sparkles, X } from 'lucide-react';
 import type { UiLang } from '../api/types';
 import { computeUnitEffectiveStats, type ClassifiedAugment } from '../builder/augmentClassifier';
@@ -14,6 +15,16 @@ import {
   type PositioningPresetId,
 } from '../builder/positioningEngine';
 import { getRecommendedItemsForUnit, type PlaybookUnitSlot } from '../builder/set19Playbooks';
+import type { Vn2ChallengerSnapshot } from '../demo/vn2SnapshotLoader';
+
+export interface ItemMovePayload {
+  fromKind: 'board' | 'bench';
+  row?: number;
+  col?: number;
+  benchIdx?: number;
+  itemIdx: number;
+  itemId: string;
+}
 
 interface HexBoardProps {
   units: HexUnit[];
@@ -21,6 +32,7 @@ interface HexBoardProps {
   warnings: PositioningWarning[];
   augments: string[];
   augClassMap: Map<string, ClassifiedAugment>;
+  vn2Snapshot: Vn2ChallengerSnapshot | null;
   index: BuilderIndex;
   lang: UiLang;
   armedItemId: string | null;
@@ -29,6 +41,7 @@ interface HexBoardProps {
   onDropUnit: (unitId: string, row: number, col: number) => void;
   onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
   onMoveBenchToHex?: (benchIdx: number, row: number, col: number) => void;
+  onMoveEquippedItem: (payload: ItemMovePayload, toRow: number, toCol: number) => void;
   onRemoveHex: (row: number, col: number) => void;
   onSetStar: (row: number, col: number, star: 1 | 2 | 3 | 4) => void;
   onEquipItem: (row: number, col: number, itemId: string) => void;
@@ -44,19 +57,19 @@ interface HexBoardProps {
 }
 
 const COST_FILL: Record<number, string> = {
-  1: 'oklch(0.42 0.012 255)',
-  2: 'oklch(0.54 0.105 158)',
-  3: 'oklch(0.54 0.105 240)',
-  4: 'oklch(0.54 0.12 325)',
-  5: 'oklch(0.70 0.14 72)',
-  7: 'oklch(0.78 0.145 72)',
+  1: 'oklch(0.45 0.014 255)',
+  2: 'oklch(0.56 0.11 158)',
+  3: 'oklch(0.56 0.11 240)',
+  4: 'oklch(0.56 0.125 325)',
+  5: 'oklch(0.72 0.145 72)',
+  7: 'oklch(0.80 0.145 72)',
 };
 
 const STAR_COLOR: Record<number, string> = {
-  1: 'text-ink-muted',
-  2: 'text-[oklch(0.80_0.06_240)]',
-  3: 'text-amber-accent',
-  4: 'text-[oklch(0.84_0.095_315)]',
+  1: '#d98236',
+  2: '#e2e8f0',
+  3: '#fbbf24',
+  4: '#38bdf8',
 };
 
 interface HexCellProps {
@@ -73,6 +86,8 @@ interface HexCellProps {
   onDragOverHex: (e: React.DragEvent) => void;
   onDropOnHex: (e: React.DragEvent, row: number, col: number) => void;
   onClickHex: (e: React.MouseEvent, row: number, col: number) => void;
+  onCycleStar: (row: number, col: number) => void;
+  onUnequipItem: (row: number, col: number, itemIdx: number) => void;
   onRemove: (row: number, col: number) => void;
 }
 
@@ -90,6 +105,8 @@ const HexCell = memo(function HexCell({
   onDragOverHex,
   onDropOnHex,
   onClickHex,
+  onCycleStar,
+  onUnequipItem,
   onRemove,
 }: HexCellProps) {
   const unit = placed ? index.unitsById.get(placed.unitId) : null;
@@ -105,8 +122,8 @@ const HexCell = memo(function HexCell({
 
   return (
     <div
-      style={{ width: 'var(--hex-w)', height: 'var(--hex-h)', background: borderBg }}
-      className="relative shrink-0 hex-clip flex items-center justify-center transition-colors duration-150 cursor-pointer group"
+      style={{ width: 'var(--hex-w)', height: 'var(--hex-h)' }}
+      className="hex-slot relative shrink-0 overflow-visible cursor-pointer group"
       draggable={Boolean(unit)}
       onDragStart={unit ? (e) => onDragStartHex(e, row, col) : undefined}
       onDragOver={onDragOverHex}
@@ -126,38 +143,52 @@ const HexCell = memo(function HexCell({
             : `r${row}c${col}`
       }
     >
-      <div className="w-[calc(100%-3px)] h-[calc(100%-3px)] hex-clip bg-canvas relative flex items-center justify-center overflow-hidden">
-        {unit && (
-          <img
-            src={unit.icon}
-            alt={unit.displayName}
-            decoding="async"
-            className={`w-full h-full object-cover pointer-events-none ${isSelected ? 'brightness-110' : ''}`}
-          />
-        )}
-        {ghostUnit && (
-          <img
-            src={ghostUnit.icon}
-            alt={ghostUnit.displayName}
-            decoding="async"
-            className="w-full h-full object-cover opacity-30 pointer-events-none"
-          />
-        )}
+      {/* Inner clipped portrait + cost border ONLY */}
+      <div
+        style={{ background: borderBg }}
+        className="hex-portrait-clip w-full h-full hex-clip flex items-center justify-center transition-colors duration-150"
+      >
+        <div className="w-[calc(100%-4px)] h-[calc(100%-4px)] hex-clip bg-canvas relative flex items-center justify-center overflow-hidden">
+          {unit && (
+            <img
+              src={unit.icon}
+              alt={unit.displayName}
+              decoding="async"
+              className={`w-full h-full object-cover pointer-events-none ${isSelected ? 'brightness-110' : ''}`}
+            />
+          )}
+          {ghostUnit && (
+            <img
+              src={ghostUnit.icon}
+              alt={ghostUnit.displayName}
+              decoding="async"
+              className="w-full h-full object-cover opacity-30 pointer-events-none"
+            />
+          )}
+        </div>
       </div>
 
-      {/* Single-node star pip along top edge */}
-      {unit && star >= 1 && (
-        <span
-          className={`absolute top-[7%] left-1/2 -translate-x-1/2 text-[9px] leading-none font-mono tracking-tighter pointer-events-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.95)] ${STAR_COLOR[star] ?? STAR_COLOR[1]}`}
+      {/* Unclipped Top-Center Star Badge (1-click cycle!) */}
+      {unit && (
+        <button
+          type="button"
+          data-star-badge={`${row},${col}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCycleStar(row, col);
+          }}
+          title={lang === 'vi' ? 'Bấm để nâng cấp sao' : 'Click to cycle star level'}
+          style={{ color: STAR_COLOR[star] ?? STAR_COLOR[1] }}
+          className="absolute -top-2 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded bg-canvas/95 border border-border-strong font-mono text-[12px] sm:text-[13px] leading-none tracking-tight whitespace-nowrap hover:border-amber-accent cursor-pointer"
         >
           {'★'.repeat(star)}
-        </span>
+        </button>
       )}
 
       {warning && (
         <span
           title={lang === 'vi' ? warning.msgVi : warning.msgEn}
-          className="absolute top-[16%] right-[19%] w-2 h-2 rounded-full bg-warn border border-canvas pointer-events-none"
+          className="absolute top-[12%] right-[14%] z-20 w-2.5 h-2.5 rounded-full bg-warn border border-canvas pointer-events-none"
         />
       )}
 
@@ -169,25 +200,72 @@ const HexCell = memo(function HexCell({
             onRemove(row, col);
           }}
           aria-label={`Remove ${unit.displayName}`}
-          className="opacity-0 group-hover:opacity-100 absolute top-[12%] left-[16%] w-4 h-4 rounded-full bg-canvas border border-border-strong text-ink flex items-center justify-center hover:text-danger transition-opacity duration-100 cursor-pointer"
+          className="opacity-0 group-hover:opacity-100 absolute top-[10%] left-[10%] z-20 w-5 h-5 rounded-full bg-canvas border border-border-strong text-ink flex items-center justify-center hover:text-danger transition-opacity duration-100 cursor-pointer"
         >
-          <X className="w-2.5 h-2.5" strokeWidth={2} />
+          <X className="w-3 h-3" strokeWidth={2} />
         </button>
       )}
 
+      {/* Unclipped Bottom-Center Large Equipped Item Dock */}
       {placed && placed.itemIds.length > 0 && (
-        <div className="absolute bottom-[9%] left-1/2 -translate-x-1/2 flex items-center gap-[1px] pointer-events-none">
+        <div
+          data-item-dock={`${row},${col}`}
+          className="absolute -bottom-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5"
+        >
           {placed.itemIds.map((iid, idx) => {
             const it = index.itemsById.get(iid);
-            return it ? (
-              <img
+            if (!it) return null;
+            const frameCls =
+              it.tier === 'radiant'
+                ? 'border-amber-accent'
+                : it.tier === 'artifact'
+                  ? 'border-[#2dd4bf]'
+                  : 'border-border-strong';
+            return (
+              <div
                 key={`${iid}-${idx}`}
-                src={it.icon}
-                alt={it.name}
-                decoding="async"
-                className="w-3.5 h-3.5 rounded-[2px] border border-canvas bg-canvas object-cover"
-              />
-            ) : null;
+                className="relative group/item"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <img
+                  src={it.icon}
+                  alt={it.name}
+                  draggable
+                  data-equipped-item={`${row},${col}:${idx}`}
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    const payload: ItemMovePayload = {
+                      fromKind: 'board',
+                      row,
+                      col,
+                      itemIdx: idx,
+                      itemId: iid,
+                    };
+                    e.dataTransfer.setData('hexline/item-move', JSON.stringify(payload));
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onUnequipItem(row, col, idx);
+                  }}
+                  title={`${lang === 'vi' ? it.viName : it.name} · ${it.stats.join(', ')} (${lang === 'vi' ? 'chuột phải tháo' : 'right-click remove'})`}
+                  decoding="async"
+                  className={`shrink-0 w-5 h-5 min-w-[20px] min-h-[20px] xl:w-6 xl:h-6 xl:min-w-[24px] xl:min-h-[24px] 2xl:w-7 2xl:h-7 2xl:min-w-[28px] 2xl:min-h-[28px] rounded-[3px] border-[1.5px] bg-canvas object-cover cursor-grab active:cursor-grabbing ${frameCls}`}
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUnequipItem(row, col, idx);
+                  }}
+                  aria-label={`Unequip ${it.name}`}
+                  className="opacity-0 group-hover/item:opacity-100 absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-danger text-canvas flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-2.5 h-2.5" strokeWidth={2.5} />
+                </button>
+              </div>
+            );
           })}
         </div>
       )}
@@ -201,6 +279,7 @@ export function HexBoard({
   warnings,
   augments,
   augClassMap,
+  vn2Snapshot,
   index,
   lang,
   armedItemId,
@@ -209,6 +288,7 @@ export function HexBoard({
   onDropUnit,
   onMoveHex,
   onMoveBenchToHex,
+  onMoveEquippedItem,
   onRemoveHex,
   onSetStar,
   onEquipItem,
@@ -223,6 +303,7 @@ export function HexBoard({
   stageNum,
 }: HexBoardProps) {
   const [selectedCoord, setSelectedCoord] = useState<{ row: number; col: number } | null>(null);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const [transferMode, setTransferMode] = useState(false);
   const [reforgeIdx, setReforgeIdx] = useState<number | null>(null);
 
@@ -242,6 +323,16 @@ export function HexBoard({
 
   const handleDropOnHex = (e: React.DragEvent, row: number, col: number) => {
     e.preventDefault();
+    const itemMoveRaw = e.dataTransfer.getData('hexline/item-move');
+    if (itemMoveRaw) {
+      try {
+        const payload = JSON.parse(itemMoveRaw) as ItemMovePayload;
+        onMoveEquippedItem(payload, row, col);
+        return;
+      } catch {
+        // ignore
+      }
+    }
     const consumable = e.dataTransfer.getData('application/x-tft-consumable') as ConsumableKind | '';
     if (consumable && consumable !== 'anvil') {
       onApplyConsumableToHex(consumable, row, col);
@@ -267,19 +358,28 @@ export function HexBoard({
     if (itemId) onEquipItem(row, col, itemId);
   };
 
+  const handleCycleStar = (row: number, col: number) => {
+    const placed = unitMap.get(`${row},${col}`);
+    if (!placed) return;
+    const meta = index.unitsById.get(placed.unitId);
+    const maxStar = meta && meta.cost <= 2 ? 4 : 3;
+    const cur = placed.star ?? 1;
+    const next = (cur >= maxStar ? 1 : cur + 1) as 1 | 2 | 3 | 4;
+    onSetStar(row, col, next);
+  };
+
   const handleClickHex = (e: React.MouseEvent, row: number, col: number) => {
     const key = `${row},${col}`;
     const placed = unitMap.get(key);
     const ghost = ghostMap.get(key);
 
     if (e.shiftKey && placed) {
-      const cur = placed.star ?? 1;
-      const next = (cur >= 3 ? 1 : cur + 1) as 1 | 2 | 3 | 4;
-      onSetStar(row, col, next);
+      handleCycleStar(row, col);
       return;
     }
     if (armedConsumable && armedConsumable !== 'anvil' && placed) {
       if (armedConsumable === 'reforger') {
+        setAnchorRect((e.currentTarget as HTMLElement).getBoundingClientRect());
         setSelectedCoord({ row, col });
         setReforgeIdx(placed.itemIds.length > 0 ? 0 : null);
         onCancelArm();
@@ -305,23 +405,38 @@ export function HexBoard({
       setSelectedCoord(null);
       setTransferMode(false);
     } else {
+      setAnchorRect((e.currentTarget as HTMLElement).getBoundingClientRect());
       setSelectedCoord({ row, col });
       setTransferMode(false);
+      setReforgeIdx(null);
     }
   };
 
   const selectedPlaced = selectedCoord ? unitMap.get(`${selectedCoord.row},${selectedCoord.col}`) : null;
   const selectedUnit = selectedPlaced ? index.unitsById.get(selectedPlaced.unitId) : null;
   const recItemIds = selectedUnit ? getRecommendedItemsForUnit(selectedUnit) : [];
+  const vn2UnitStats = selectedUnit ? vn2Snapshot?.unit_item_stats[selectedUnit.id] ?? null : null;
   const transferTargets = selectedCoord
     ? units.filter((u) => !(u.row === selectedCoord.row && u.col === selectedCoord.col))
     : [];
   const starOptions: Array<1 | 2 | 3 | 4> = selectedUnit && selectedUnit.cost <= 2 ? [1, 2, 3, 4] : [1, 2, 3];
 
+  // Portal-safe viewport-clamped popover coordinates
+  const popWidth = Math.min(460, typeof window !== 'undefined' ? window.innerWidth - 16 : 440);
+  const estHeight = 290;
+  const popLeft = anchorRect
+    ? Math.max(8, Math.min(anchorRect.left + anchorRect.width / 2 - popWidth / 2, window.innerWidth - popWidth - 8))
+    : 16;
+  const popTop = anchorRect
+    ? anchorRect.bottom + estHeight + 12 > window.innerHeight
+      ? Math.max(8, anchorRect.top - estHeight - 10)
+      : Math.max(8, anchorRect.bottom + 10)
+    : 80;
+
   return (
-    <div className="flex flex-col items-center gap-2 contain-box w-full">
+    <div className="flex flex-col items-center justify-center gap-1.5 contain-box w-full flex-1 min-h-0">
       {(armedItemId || armedConsumable) && (
-        <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-amber-border bg-amber-soft text-[11px] text-amber-accent">
+        <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-amber-border bg-amber-soft ui-text-xs text-amber-accent">
           <span>
             {armedConsumable
               ? (lang === 'vi'
@@ -332,14 +447,14 @@ export function HexBoard({
                   : `Click a unit to equip ${index.itemsById.get(armedItemId!)?.name ?? armedItemId}`)}
           </span>
           <button type="button" onClick={onCancelArm} className="hover:text-ink cursor-pointer">
-            <X className="w-3 h-3" strokeWidth={2} />
+            <X className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
       )}
 
-      {/* Fluid container-query 4x7 Hex Grid */}
-      <div className="hex-board-container overflow-x-auto pb-1 flex justify-center">
-        <div className="hex-board-grid inline-flex flex-col py-1 px-1">
+      {/* Fluid container-query 4x7 Hex Grid with unclipped overlays */}
+      <div className="hex-board-container flex justify-center py-2">
+        <div className="hex-board-grid inline-flex flex-col px-1">
           {[0, 1, 2, 3].map((row) => (
             <div key={row} className={`hex-row ${row % 2 === 1 ? 'hex-row-odd' : ''}`}>
               {[0, 1, 2, 3, 4, 5, 6].map((col) => {
@@ -361,6 +476,8 @@ export function HexBoard({
                     onDragOverHex={handleDragOverHex}
                     onDropOnHex={handleDropOnHex}
                     onClickHex={handleClickHex}
+                    onCycleStar={handleCycleStar}
+                    onUnequipItem={onUnequipItem}
                     onRemove={(r, c) => {
                       if (selectedCoord && selectedCoord.row === r && selectedCoord.col === c) {
                         setSelectedCoord(null);
@@ -376,14 +493,14 @@ export function HexBoard({
       </div>
 
       {/* 6 One-Click Positioning Presets + Apply Stage */}
-      <div className="flex flex-wrap items-center justify-center gap-1">
+      <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
         {POSITIONING_PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
             disabled={units.length === 0}
             onClick={() => onApplyPreset(p.id)}
-            className="font-mono text-[10px] px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent hover:border-amber-border disabled:opacity-40 cursor-pointer"
+            className="ui-btn font-mono px-2.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent hover:border-amber-border disabled:opacity-40 cursor-pointer"
           >
             {lang === 'vi' ? p.vi : p.en}
           </button>
@@ -392,7 +509,7 @@ export function HexBoard({
           <button
             type="button"
             onClick={onApplyStage}
-            className="px-2.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent text-[10.5px] font-mono hover:bg-elevated cursor-pointer"
+            className="ui-btn px-2.5 rounded border border-amber-border bg-amber-soft text-amber-accent font-mono hover:bg-elevated cursor-pointer"
           >
             {lang === 'vi' ? `Áp Dụng Vòng ${stageNum ?? ''}` : `Apply Stage ${stageNum ?? ''}`}
           </button>
@@ -400,267 +517,294 @@ export function HexBoard({
       </div>
 
       {warnings.length > 0 && (
-        <div className="text-[11px] text-warn font-mono text-center">
+        <div className="ui-text-xs text-warn font-mono text-center">
           {lang === 'vi' ? warnings[0].msgVi : warnings[0].msgEn}
           {warnings.length > 1 ? ` (+${warnings.length - 1})` : ''}
         </div>
       )}
 
-      {/* Solid-Obsidian unit popover w/ Star-Up, Scaling, Sell Gold, BIS & Transfer Items */}
-      {selectedPlaced && selectedUnit && selectedCoord && (
-        <div className="w-full max-w-[500px] rounded-lg border border-border-strong bg-elevated p-2.5 space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <img
-                src={selectedUnit.icon}
-                alt={selectedUnit.displayName}
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded border border-border object-cover"
-              />
-              <div className="min-w-0">
-                <span className="font-semibold text-ink truncate block">
-                  {lang === 'vi' ? selectedUnit.viName : selectedUnit.displayName}
-                </span>
-                <span className="font-mono text-[10px] text-ink-muted tabular-nums">
-                  {selectedUnit.cost}g · {selectedUnit.role} · R{selectedUnit.stats.range} · {lang === 'vi' ? 'Bán' : 'Sell'} {sellUnitGold(selectedUnit.cost, selectedPlaced.star ?? 1)}g
-                </span>
+      {/* Portal-Safe Champion Popover (NEVER clipped by 100dvh overflow) */}
+      {selectedPlaced &&
+        selectedUnit &&
+        selectedCoord &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            data-champion-popover="true"
+            style={{ position: 'fixed', left: popLeft, top: popTop, width: popWidth, zIndex: 85 }}
+            className="rounded-lg border border-border-strong bg-elevated p-3 space-y-2 shadow-2xl ui-text-xs max-h-[82dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={selectedUnit.icon}
+                  alt={selectedUnit.displayName}
+                  decoding="async"
+                  className="w-9 h-9 rounded border border-border object-cover"
+                />
+                <div className="min-w-0">
+                  <span className="font-semibold text-ink text-sm truncate block">
+                    {lang === 'vi' ? selectedUnit.viName : selectedUnit.displayName}
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                    {selectedUnit.cost}g · {selectedUnit.role} · R{selectedUnit.stats.range} · {lang === 'vi' ? 'Bán' : 'Sell'} {sellUnitGold(selectedUnit.cost, selectedPlaced.star ?? 1)}g
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCoord(null);
+                    onInspectInCodex(selectedUnit.displayName);
+                  }}
+                  className="ui-btn gap-1 font-mono px-2 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Codex</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCoord(null)}
+                  aria-label="Close popover"
+                  className="p-1.5 rounded text-ink-muted hover:text-ink cursor-pointer"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onInspectInCodex(selectedUnit.displayName)}
-                className="inline-flex items-center gap-1 text-[10.5px] font-mono px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent cursor-pointer"
-              >
-                <BookOpen className="w-3 h-3" strokeWidth={1.75} />
-                <span>Codex</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedCoord(null)}
-                aria-label="Close popover"
-                className="p-1 rounded text-ink-muted hover:text-ink cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </button>
-            </div>
-          </div>
 
-          {/* Star-Up selector (1★..3★, +4★ for 1g/2g) */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
-              {lang === 'vi' ? 'Cấp sao' : 'Star'}
-            </span>
-            <div className="inline-flex rounded border border-border bg-canvas p-0.5">
-              {starOptions.map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => onSetStar(selectedCoord.row, selectedCoord.col, st)}
-                  className={`font-mono text-[10.5px] px-2 py-0.5 rounded cursor-pointer ${
-                    (selectedPlaced.star ?? 1) === st
-                      ? 'bg-amber-soft text-amber-accent font-semibold'
-                      : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  {st}★
-                </button>
-              ))}
-            </div>
-            {selectedUnit.abilityScaling[0] && (
-              <span className="font-mono text-[10px] text-amber-accent tabular-nums">
-                {selectedUnit.abilityScaling[0].label}: {selectedUnit.abilityScaling[0].values}
+            {/* Star-Up selector */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono uppercase text-ink-muted w-14 shrink-0">
+                {lang === 'vi' ? 'Cấp sao' : 'Star'}
               </span>
-            )}
-          </div>
-
-          {/* Effective stats breakdown: Gốc + Đồ + Lõi */}
-          {(() => {
-            const eff = computeUnitEffectiveStats(
-              selectedUnit,
-              selectedPlaced.star ?? 1,
-              selectedPlaced.itemIds,
-              augments,
-              index,
-              augClassMap,
-            );
-            const hasBonus =
-              eff.fromItems.hp > 0 || eff.fromItems.adPct > 0 || eff.fromItems.ap > 0 ||
-              eff.fromAugments.hp > 0 || eff.fromAugments.adPct > 0 || eff.fromAugments.ap > 0;
-            return (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 rounded bg-canvas border border-border/70 font-mono text-[9.5px] tabular-nums text-ink-secondary">
-                <span className="text-ink-muted">{lang === 'vi' ? 'Gốc+Đồ+Lõi:' : 'Eff:'}</span>
-                <span>HP {eff.total.hp ?? 'Special'}</span>
-                <span>AD {eff.total.ad}</span>
-                <span>AP {eff.total.ap}</span>
-                <span>AS {eff.total.as}</span>
-                <span>ARM {eff.total.armor}</span>
-                <span>MR {eff.total.mr}</span>
-                {hasBonus && <span className="text-ok">{lang === 'vi' ? '(đã cộng bonus)' : '(+bonus)'}</span>}
+              <div className="inline-flex rounded border border-border bg-canvas p-0.5">
+                {starOptions.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onSetStar(selectedCoord.row, selectedCoord.col, st)}
+                    className={`font-mono px-2.5 py-1 rounded cursor-pointer ${
+                      (selectedPlaced.star ?? 1) === st
+                        ? 'bg-amber-soft text-amber-accent font-semibold'
+                        : 'text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {st}★
+                  </button>
+                ))}
               </div>
-            );
-          })()}
-
-          {/* Equipped items with 1-click Radiant toggle & Reforge */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
-              {lang === 'vi' ? 'Đang cầm' : 'Equipped'}
-            </span>
-            {selectedPlaced.itemIds.length === 0 ? (
-              <span className="text-[11px] text-ink-muted">{lang === 'vi' ? 'Trống' : 'None'}</span>
-            ) : (
-              selectedPlaced.itemIds.map((iid, idx) => {
-                const it = index.itemsById.get(iid);
-                if (!it) return null;
-                const canRad =
-                  index.standardToRadiantMap.has(iid) || index.radiantToStandardMap.has(iid);
-                const isRad = it.tier === 'radiant';
-                return (
-                  <div key={`${iid}-${idx}`} className="inline-flex items-center gap-0.5 rounded border border-border-strong bg-canvas p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => onUnequipItem(selectedCoord.row, selectedCoord.col, idx)}
-                      title={lang === 'vi' ? 'Bấm để tháo' : 'Click to remove'}
-                      className="inline-flex items-center gap-1 pr-1 pl-0.5 text-[10.5px] cursor-pointer"
-                    >
-                      <img src={it.icon} alt={it.name} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
-                      <span className="text-ink truncate max-w-[88px]">{lang === 'vi' ? it.viName : it.name}</span>
-                    </button>
-                    {canRad && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleRadiant(selectedCoord.row, selectedCoord.col, idx)}
-                        title={lang === 'vi' ? (isRad ? 'Hạ về Thường' : 'Nâng Ánh Sáng') : (isRad ? 'Downgrade' : 'Radiant Upgrade')}
-                        className={`p-0.5 rounded cursor-pointer ${
-                          isRad ? 'bg-amber-soft text-amber-accent' : 'text-ink-muted hover:text-amber-accent'
-                        }`}
-                      >
-                        <Sparkles className="w-3 h-3" strokeWidth={1.75} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setReforgeIdx(reforgeIdx === idx ? null : idx)}
-                      title={lang === 'vi' ? 'Búa Rèn (đổi đồ cùng bậc)' : 'Reforge item'}
-                      className="p-0.5 rounded text-ink-muted hover:text-ink cursor-pointer"
-                    >
-                      <Dices className="w-3 h-3" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Inline Reforge Picker */}
-          {reforgeIdx !== null && selectedPlaced.itemIds[reforgeIdx] && (() => {
-            const curItemId = selectedPlaced.itemIds[reforgeIdx];
-            const cands = getReforgeCandidates(curItemId, index).slice(0, 12);
-            return (
-              <div className="rounded border border-amber-border/55 bg-canvas p-1.5 space-y-1">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-amber-accent">
-                    {lang === 'vi' ? 'Búa Rèn: chọn món mới hoặc ngẫu nhiên' : 'Reforge: pick replacement or random'}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, null);
-                        setReforgeIdx(null);
-                      }}
-                      className="px-1.5 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
-                    >
-                      {lang === 'vi' ? 'Ngẫu nhiên' : 'Random'}
-                    </button>
-                    <button type="button" onClick={() => setReforgeIdx(null)} className="text-ink-muted cursor-pointer">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
-                  {cands.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      title={lang === 'vi' ? c.viName : c.name}
-                      onClick={() => {
-                        onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, c.id);
-                        setReforgeIdx(null);
-                      }}
-                      className="p-0.5 rounded border border-border bg-surface hover:border-amber-accent cursor-pointer"
-                    >
-                      <img src={c.icon} alt={c.name} decoding="async" className="w-5 h-5 rounded-sm object-cover" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 3 Recommended Items */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
-              {lang === 'vi' ? 'Đề xuất' : 'BIS'}
-            </span>
-            {recItemIds.map((rid) => {
-              const it = index.itemsById.get(rid);
-              return it ? (
-                <button
-                  key={rid}
-                  type="button"
-                  disabled={selectedPlaced.itemIds.length >= 3}
-                  onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, rid)}
-                  className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-border bg-canvas hover:border-amber-border disabled:opacity-40 text-[11px] cursor-pointer"
-                >
-                  <img src={it.icon} alt={it.name} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
-                  <span className="text-ink-secondary">{lang === 'vi' ? it.viName : it.name}</span>
-                </button>
-              ) : null;
-            })}
-          </div>
-
-          {/* Transfer Items */}
-          {selectedPlaced.itemIds.length > 0 && transferTargets.length > 0 && (
-            <div className="pt-1.5 border-t border-border/70">
-              {!transferMode ? (
-                <button
-                  type="button"
-                  onClick={() => setTransferMode(true)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-accent hover:underline cursor-pointer"
-                >
-                  <ArrowRightLeft className="w-3 h-3" strokeWidth={1.75} />
-                  <span>{lang === 'vi' ? 'Chuyển đồ sang tướng khác trên bàn' : 'Transfer items to another unit'}</span>
-                </button>
-              ) : (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[10px] font-mono text-ink-muted mr-1">
-                    {lang === 'vi' ? 'Chọn đích:' : 'Target:'}
-                  </span>
-                  {transferTargets.map((t) => {
-                    const tu = index.unitsById.get(t.unitId);
-                    return tu ? (
-                      <button
-                        key={`${t.row}-${t.col}`}
-                        type="button"
-                        onClick={() => {
-                          onTransferItems(selectedCoord.row, selectedCoord.col, t.row, t.col);
-                          setSelectedCoord({ row: t.row, col: t.col });
-                          setTransferMode(false);
-                        }}
-                        className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-amber-border/60 bg-canvas hover:bg-amber-soft text-[11px] cursor-pointer"
-                      >
-                        <img src={tu.icon} alt={tu.displayName} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
-                        <span className="text-ink">{lang === 'vi' ? tu.viName : tu.displayName}</span>
-                      </button>
-                    ) : null;
-                  })}
-                </div>
+              {selectedUnit.abilityScaling[0] && (
+                <span className="font-mono text-amber-accent tabular-nums">
+                  {selectedUnit.abilityScaling[0].label}: {selectedUnit.abilityScaling[0].values}
+                </span>
               )}
             </div>
-          )}
-        </div>
-      )}
+
+            {/* Effective stats breakdown */}
+            {(() => {
+              const eff = computeUnitEffectiveStats(
+                selectedUnit,
+                selectedPlaced.star ?? 1,
+                selectedPlaced.itemIds,
+                augments,
+                index,
+                augClassMap,
+              );
+              return (
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 rounded bg-canvas border border-border/70 font-mono tabular-nums text-ink-secondary">
+                  <span className="text-ink-muted">{lang === 'vi' ? 'Gốc+Đồ+Lõi:' : 'Eff:'}</span>
+                  <span>HP {eff.total.hp ?? 'Special'}</span>
+                  <span>AD {eff.total.ad}</span>
+                  <span>AP {eff.total.ap}</span>
+                  <span>AS {eff.total.as}</span>
+                  <span>ARM {eff.total.armor}</span>
+                  <span>MR {eff.total.mr}</span>
+                </div>
+              );
+            })()}
+
+            {/* Equipped items with 1-click Radiant & Reforge */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono uppercase text-ink-muted w-14 shrink-0">
+                {lang === 'vi' ? 'Đang cầm' : 'Equipped'}
+              </span>
+              {selectedPlaced.itemIds.length === 0 ? (
+                <span className="text-ink-muted">{lang === 'vi' ? 'Trống' : 'None'}</span>
+              ) : (
+                selectedPlaced.itemIds.map((iid, idx) => {
+                  const it = index.itemsById.get(iid);
+                  if (!it) return null;
+                  const canRad = index.standardToRadiantMap.has(iid) || index.radiantToStandardMap.has(iid);
+                  const isRad = it.tier === 'radiant';
+                  return (
+                    <div key={`${iid}-${idx}`} className="inline-flex items-center gap-0.5 rounded border border-border-strong bg-canvas p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onUnequipItem(selectedCoord.row, selectedCoord.col, idx)}
+                        title={lang === 'vi' ? 'Bấm để tháo' : 'Click to remove'}
+                        className="inline-flex items-center gap-1 pr-1 pl-0.5 cursor-pointer"
+                      >
+                        <img src={it.icon} alt={it.name} decoding="async" className="w-5 h-5 rounded-sm object-cover" />
+                        <span className="text-ink truncate max-w-[96px]">{lang === 'vi' ? it.viName : it.name}</span>
+                      </button>
+                      {canRad && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleRadiant(selectedCoord.row, selectedCoord.col, idx)}
+                          title={lang === 'vi' ? (isRad ? 'Hạ về Thường' : 'Nâng Ánh Sáng') : (isRad ? 'Downgrade' : 'Radiant Upgrade')}
+                          className={`p-1 rounded cursor-pointer ${
+                            isRad ? 'bg-amber-soft text-amber-accent' : 'text-ink-muted hover:text-amber-accent'
+                          }`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setReforgeIdx(reforgeIdx === idx ? null : idx)}
+                        title={lang === 'vi' ? 'Búa Rèn' : 'Reforge item'}
+                        className="p-1 rounded text-ink-muted hover:text-ink cursor-pointer"
+                      >
+                        <Dices className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {reforgeIdx !== null && selectedPlaced.itemIds[reforgeIdx] && (() => {
+              const curItemId = selectedPlaced.itemIds[reforgeIdx];
+              const cands = getReforgeCandidates(curItemId, index).slice(0, 14);
+              return (
+                <div className="rounded border border-amber-border/55 bg-canvas p-2 space-y-1.5">
+                  <div className="flex items-center justify-between font-mono">
+                    <span className="text-amber-accent">
+                      {lang === 'vi' ? 'Búa Rèn:' : 'Reforge:'}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, null);
+                          setReforgeIdx(null);
+                        }}
+                        className="px-2 py-0.5 rounded border border-amber-border bg-amber-soft text-amber-accent cursor-pointer"
+                      >
+                        {lang === 'vi' ? 'Ngẫu nhiên' : 'Random'}
+                      </button>
+                      <button type="button" onClick={() => setReforgeIdx(null)} className="text-ink-muted cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                    {cands.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        title={lang === 'vi' ? c.viName : c.name}
+                        onClick={() => {
+                          onReforgeUnitItem(selectedCoord.row, selectedCoord.col, reforgeIdx, c.id);
+                          setReforgeIdx(null);
+                        }}
+                        className="p-0.5 rounded border border-border bg-surface hover:border-amber-accent cursor-pointer"
+                      >
+                        <img src={c.icon} alt={c.name} decoding="async" className="w-6 h-6 rounded-sm object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Real VN2 Challenger Top Items (when snapshot available) */}
+            {vn2UnitStats && vn2UnitStats.top_items.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-ok shrink-0">
+                  VN2 · n={vn2UnitStats.sample_size}
+                </span>
+                {vn2UnitStats.top_items.slice(0, 3).map((ti) => {
+                  const it = index.itemsById.get(ti.item_id);
+                  if (!it) return null;
+                  return (
+                    <button
+                      key={ti.item_id}
+                      type="button"
+                      disabled={selectedPlaced.itemIds.length >= 3}
+                      onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, ti.item_id)}
+                      className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-ok/35 bg-ok-soft/30 hover:border-ok disabled:opacity-40 cursor-pointer"
+                    >
+                      <img src={it.icon} alt={it.name} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
+                      <span className="text-ink">{Math.round(ti.pick_rate * 100)}%</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 3 Recommended BIS Items */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono uppercase text-ink-muted w-14 shrink-0">BIS</span>
+              {recItemIds.map((rid) => {
+                const it = index.itemsById.get(rid);
+                return it ? (
+                  <button
+                    key={rid}
+                    type="button"
+                    disabled={selectedPlaced.itemIds.length >= 3}
+                    onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, rid)}
+                    className="inline-flex items-center gap-1 pr-2 pl-0.5 py-0.5 rounded border border-border bg-canvas hover:border-amber-border disabled:opacity-40 cursor-pointer"
+                  >
+                    <img src={it.icon} alt={it.name} decoding="async" className="w-5 h-5 rounded-sm object-cover" />
+                    <span className="text-ink-secondary">{lang === 'vi' ? it.viName : it.name}</span>
+                  </button>
+                ) : null;
+              })}
+            </div>
+
+            {/* Transfer Items */}
+            {selectedPlaced.itemIds.length > 0 && transferTargets.length > 0 && (
+              <div className="pt-1.5 border-t border-border/70">
+                {!transferMode ? (
+                  <button
+                    type="button"
+                    onClick={() => setTransferMode(true)}
+                    className="inline-flex items-center gap-1.5 font-mono text-amber-accent hover:underline cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>{lang === 'vi' ? 'Chuyển đồ sang tướng khác' : 'Transfer items'}</span>
+                  </button>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {transferTargets.map((t) => {
+                      const tu = index.unitsById.get(t.unitId);
+                      return tu ? (
+                        <button
+                          key={`${t.row}-${t.col}`}
+                          type="button"
+                          onClick={() => {
+                            onTransferItems(selectedCoord.row, selectedCoord.col, t.row, t.col);
+                            setSelectedCoord({ row: t.row, col: t.col });
+                            setTransferMode(false);
+                          }}
+                          className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-amber-border/60 bg-canvas hover:bg-amber-soft cursor-pointer"
+                        >
+                          <img src={tu.icon} alt={tu.displayName} decoding="async" className="w-4 h-4 rounded-sm object-cover" />
+                          <span className="text-ink">{lang === 'vi' ? tu.viName : tu.displayName}</span>
+                        </button>
+                      ) : null;
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
