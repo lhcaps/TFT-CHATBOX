@@ -1,5 +1,7 @@
 # Hexline — Tactical Companion for TFT (Set 19: Prismatic Tour · Patch 19.2b)
 
+**Live Demo (Zero Setup):** [https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)
+
 > **VNG ZingPlay Game Studios · GPOF 2027 Portfolio Showcase**
 > Out-of-game tactical companion for *Teamfight Tactics* **Set 19: Prismatic Tour (Patch 19.2b)** combining official Riot **CommunityDragon** exact stats, a **NetworkX Knowledge Graph**, **Supabase pgvector RRF hybrid search**, local **Ollama** LLMs, and **n8n** patch monitoring — plus a zero-setup **Recruiter Demo Mode**.
 
@@ -83,6 +85,7 @@ flowchart LR
 ## 5. Quick Start
 
 ### Option A — Zero-Setup Recruiter Demo Mode (No GPU / No Docker / No DB)
+Open the hosted build directly at **[https://hexline-iota.vercel.app](https://hexline-iota.vercel.app)**, or run locally:
 ```powershell
 cd apps/frontend
 npm install
