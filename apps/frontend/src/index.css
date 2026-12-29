@@ -93,6 +93,29 @@ body {
   );
 }
 
+/* Pure CSS 4x7 TFT hex geometry & paint isolation for weak-PC 60fps */
+.hex-clip {
+  clip-path: polygon(50% 0%, 96% 24%, 96% 76%, 50% 100%, 4% 76%, 4% 24%);
+}
+
+.contain-box {
+  contain: layout style paint;
+}
+
+.hex-row-odd {
+  margin-left: calc(var(--hex-w) * 0.52);
+}
+
+.hex-row {
+  display: flex;
+  gap: var(--hex-gap);
+  margin-top: calc(var(--hex-h) * -0.2);
+}
+
+.hex-row:first-child {
+  margin-top: 0;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

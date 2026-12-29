@@ -28,7 +28,7 @@
 | Check | Result |
 |---|---|
 | `export_demo_index.py` | **PASS** (exit 0, HTTP 200 spot-checks + leak assertions) |
-| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **26 / 26 PASS** (0.54s) — Set 19 graph, 94-unit stats, 32 unlocks, `Ionic Spark` collision regression, `QueryRouter` exact-stat injection, SQL RRF migration, SSE order, single retrieval, API auth, full bilingual demo JSON coverage & zero-leak checks |
+| `pytest apps/backend/tests -v` (Python 3.11 `.venv`) | **27 / 27 PASS** (0.60s) — incl. `test_builder_playbooks_and_slam_ids_exist_in_full_demo` verifying 100% of unit/item/trait IDs across all 10 playbooks, `boardRules.ts`, and `itemSlamEngine.ts` |
 | Historical Set 17 smoke test (pre-migration baseline) | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, `1716.0s`, `gpu_available: false` recorded in [`smoke_test_results.json`](../apps/backend/scripts/smoke_test_results.json)) |
 | Supabase migrations `0001..0005` (`VECTOR(1024)`) | **PASS** — ready for `qwen3-embedding:0.6b` on a fresh DB |
 | n8n JSON strict parse (4 workflows) | **PASS** (0 duplicate keys) |
@@ -42,7 +42,15 @@
 | Check | Result |
 |---|---|
 | `tsc --noEmit` | **PASS** (exit 0) |
-| `vite build` | **PASS** (`index.html` 1.09 kB, CSS `41.60 kB / 7.76 kB gzip`, JS `489.04 kB / 149.84 kB gzip`, `dist/data/set19_full_demo.json` `677,847 bytes`) |
+| `vite build` | **PASS** (`index.html` 1.09 kB, CSS `45.46 kB / 8.52 kB gzip`, JS `558.51 kB / 169.70 kB gzip`, `dist/data/set19_full_demo.json` `677,847 bytes`) |
+| External DnD libraries | **0 KB** (native HTML5 DnD + 1-click/tap hybrid) |
+| `backdrop-filter: blur` on Builder/Coach | **0** (solid Obsidian surfaces) |
+| Live DOM node count (`Basic` mode) | **622** initial / **834** populated w/ open Coach bubble (hard gate `< 1,000`) |
+| Interaction timing (4 rapid clicks) | **6.4 ms** |
+| Builder v2 Scenario A (VI, Basic) | **PASS** (`Elise` + `Bow/Tear/Vest` -> Playbook Strip `99%`, Smart Slam `Trượng Hư Vô` + `Đi chợ: Đai Khổng Lồ -> Áo Choàng Lửa`, `Áp Dụng Vòng 4`, deduped Traits, `+1 Mốc`, 3 Utility badges) |
+| Builder v2 Scenario B (Pro) | **PASS** (`Augments` capped at `36`, native-trait Emblem collision guard on `Elise`, `Item Transfer` toast, `Undo Ctrl+Z`, `#b=...` share hash 125 chars reload restoration) |
+| Builder v2 Scenario C (Floating Challenger Coach) | **PASS** (instant 3-line briefing `Đồ & Đi Chợ`, `Bàn & Tộc`, `Nhịp Vòng`, zero AI filler, live Q&A with rendered bold text) |
+| Builder v2 Responsive (`1440/1280/768/375px`) | **PASS** (`0` overflow, `0` console errors, `0` JS exceptions, `125/125` images loaded `0` broken on desktop, `688` DOM nodes on mobile/tablet) |
 | Legacy `set19Index.ts` | Removed after migrating cleanly to lazy `set19FullLoader.ts` |
 | Backend API contract | Preserved `Mode = 'normal' | 'rag' | 'coach'` untouched on `/api/chat`; UI maps `Codex | Coach | Builder` cleanly |
 

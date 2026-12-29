@@ -21,7 +21,7 @@
 |---|---|---|
 | **`Codex`** (`Graph + RRF`) | Bilingual lookup & verification | Quick-browse strip (`Units 94`, `Traits 50`, `Items 158`, `Augments 391`, `Unlocks 32`, `Patch 19.2b`), EN/VI diacritic-insensitive autocomplete, 10 deterministic intents (Champion Comparison, Meta Comps, Component Reverse Crafting, Deep Dive w/ `1★–4★` scaling & `Catalyst -> Unlocks`, Items, Traits w/ rosters, Augments, Unlocks/Patch diff, Honest Out-of-Set fallback). |
 | **`Coach`** | Situational decision engine | Collapsible `CoachSpotBar` (`Stage`, `Tempo`, `Plan`, 4-slot Component Bag + imported Builder board badge). Scores Set 19 lines into `PRIMARY`, `OPTION 2`, `PIVOT FALLBACK`, and `Risk` trade-offs in EN or VI. |
-| **`Builder`** | Zero-LLM interactive planner | Level `3–10`, 1-click Meta Comp loader, up to 10 board slots × 3 items (combined/emblem/artifact), live **Active Traits** (incl. emblem grants + resolved breakpoint buffs), **Unlock & Catalyst Alerts**, **Component Totals**, `localStorage` persistence (`hexline_builder_v1`), and **`Send to Coach ->`** handoff. |
+| **`Builder`** (default) | Ultra-light 4×7 Hex Planner + Slam Engine | Pure CSS `clip-path` staggered 4×7 hex grid (0 KB DnD libs, `622` initial DOM nodes in Basic mode, `0` blur), **10 verified Stage 2–5 playbooks** with Ghost Hexes & `Apply Stage`, **My Components -> Smart Slam & Carousel**, **`+1 Mốc` trait closer**, **Utility scanner** (`Giảm Giáp / Giảm Kháng / Vết Thương Sâu`), native-trait Emblem guard, `Item Transfer`, `Undo (Ctrl+Z)`, `#b=...` share link, `Basic | Pro` density (`Pro` unlocks Emblems/Artifacts/Radiants & 391 Augments capped at 36), and **Floating Challenger Coach bubble**. |
 
 > **Backend API Compatibility:** Internal `/api/chat` contract keeps `mode: 'normal' | 'rag' | 'coach'` intact. When `LOCAL` mode is active, a compact `Direct LLM` toggle beside the Composer exposes raw Ollama free-chat without taking a top-level tab slot.
 
@@ -66,10 +66,10 @@ flowchart LR
 
 | Check | Result | Evidence |
 |---|---|---|
-| **Set 19 Backend Suite (`pytest`)** | **26 / 26 PASS** (0.54s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
+| **Set 19 Backend Suite (`pytest`)** | **27 / 27 PASS** (0.60s, Python 3.11) | [`test_set19_exact_stats.py`](./apps/backend/tests/test_set19_exact_stats.py), [`test_graph.py`](./apps/backend/tests/test_graph.py) |
 | **Historical Set 17 smoke test (pre-migration baseline)** | **75 / 75 PASS** (`qwen3:8b` + `qwen3-embedding:4b`, 1716s; `gpu_available: false`) | [`smoke_test_results.json`](./apps/backend/scripts/smoke_test_results.json) |
-| **Frontend `tsc` + `vite build`** | Exit `0`, JS `489.04 kB` (`149.84 kB` gzip), CSS `41.60 kB` (`7.76 kB` gzip) | [`apps/frontend/`](./apps/frontend) |
-| **Headless Chrome CDP QA (4 breakpoints)** | **0 console errors, 0 JS exceptions, 0 leaks, 0 overflow** (`1440/1280/768/375px`); `120/120` Builder `<GameIcon>` loaded | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
+| **Frontend `tsc` + `vite build`** | Exit `0`, JS `558.51 kB` (`169.70 kB` gzip), CSS `45.46 kB` (`8.52 kB` gzip), `0 KB` DnD libs | [`apps/frontend/`](./apps/frontend) |
+| **Builder v2 Perf & CDP QA (4 breakpoints)** | **DOM `622` initial (`834` w/ Coach), `6.4 ms` clicks, `125/125` icons OK, `0` errors/overflow** (`1440/1280/768/375px`) | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **n8n workflow JSON validation** | **4 / 4 valid**, 0 duplicate keys | [`docs/QA_VERIFICATION_REPORT.md`](./docs/QA_VERIFICATION_REPORT.md) |
 | **Secret audit (`git log -p -- infra/.env`)** | **0 real secrets leaked**; `infra/.env` untracked | Repo hygiene pass |
 

@@ -3,7 +3,6 @@ import { AlertCircle, Menu, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '~/components/ui/button';
 import { MessageList } from './MessageList';
 import { Composer } from './Composer';
-import { ModeTabs } from './ModeTabs';
 import { SuggestionChips } from './SuggestionChips';
 import { EntityBrowseStrip } from './EntityBrowseStrip';
 import { CoachSpotBar } from './CoachSpotBar';
@@ -180,10 +179,27 @@ export function ChatShell({
 
   const directLlmActive = !isDemoMode && uiTab === 'codex' && currentMode === 'normal';
 
+  // Full-bleed workspace for the 4x7 Hex Builder (no chat sidebar crowding hexes)
+  if (uiTab === 'builder') {
+    return (
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 bg-canvas text-ink">
+        <SquadBuilder
+          data={set19Data}
+          lang={uiLang}
+          state={builderState}
+          isDemoMode={isDemoMode}
+          onChange={onBuilderChange}
+          onSendToCoach={onSendBuilderToCoach}
+          onInspectInCodex={handleInspectEntity}
+        />
+      </main>
+    );
+  }
+
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-canvas text-ink">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-border bg-sidebar">
+      {/* Desktop Sidebar (Codex & Coach only) */}
+      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-border bg-sidebar">
         <div className="p-3 border-b border-border">
           <Button
             onClick={() => {
@@ -219,10 +235,10 @@ export function ChatShell({
       {sidebarOpen && (
         <div className="md:hidden fixed inset-0 z-40 flex">
           <div
-            className="absolute inset-0 bg-canvas/75 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-canvas/85"
             onClick={() => setSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[82vw] shrink-0 flex flex-col border-r border-border bg-sidebar transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]">
+          <aside className="relative z-10 w-72 max-w-[82vw] shrink-0 flex flex-col border-r border-border bg-sidebar">
             <div className="flex items-center justify-between px-3 py-3 border-b border-border">
               <span className="text-xs font-mono uppercase tracking-wider text-ink-secondary">
                 Sessions
@@ -269,7 +285,7 @@ export function ChatShell({
 
       {/* Main Column */}
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
-        {/* Workspace Sub-header */}
+        {/* Compact Workspace Sub-header */}
         <div className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-6 py-2 border-b border-border bg-sidebar/60">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -280,10 +296,8 @@ export function ChatShell({
             >
               <Menu className="w-4 h-4" strokeWidth={1.75} />
             </button>
-            <h1 className="hidden sm:block text-sm font-medium text-ink truncate">
-              {uiTab === 'builder'
-                ? (uiLang === 'vi' ? 'Squad Builder · Set 19' : 'Squad Builder · Set 19')
-                : (currentSession?.title ?? 'Hexline')}
+            <h1 className="text-sm font-medium text-ink truncate">
+              {currentSession?.title ?? 'Hexline'}
             </h1>
             {uiTab === 'codex' && (
               <span className="hidden lg:inline font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border border-border bg-canvas text-ink-muted shrink-0">
@@ -291,12 +305,10 @@ export function ChatShell({
               </span>
             )}
           </div>
-
-          <ModeTabs value={uiTab} onChange={onTabChange} />
         </div>
 
         {/* Inline Error / Offline Recovery Banner */}
-        {error && uiTab !== 'builder' && (
+        {error && (
           <div className="shrink-0 flex flex-wrap items-center gap-2.5 px-3 sm:px-6 py-2 bg-danger-soft border-b border-danger/30 text-xs text-ink">
             <AlertCircle className="w-4 h-4 text-danger shrink-0" strokeWidth={1.75} />
             <span className="flex-1 min-w-[200px] leading-snug">{error}</span>
@@ -316,92 +328,80 @@ export function ChatShell({
           </div>
         )}
 
-        {uiTab === 'builder' ? (
-          <SquadBuilder
+        {uiTab === 'codex' && (
+          <EntityBrowseStrip
             data={set19Data}
             lang={uiLang}
-            state={builderState}
-            onChange={onBuilderChange}
-            onSendToCoach={onSendBuilderToCoach}
+            onSelectQuery={handleInspectEntity}
           />
-        ) : (
-          <>
-            {uiTab === 'codex' && (
-              <EntityBrowseStrip
-                data={set19Data}
-                lang={uiLang}
-                onSelectQuery={handleInspectEntity}
-              />
-            )}
-
-            {/* Messages Area */}
-            <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-              {messagesLoading && (
-                <div className="absolute inset-0 z-10 bg-canvas/90 p-6 space-y-4">
-                  <div className="h-4 w-48 rounded bg-elevated animate-pulse" />
-                  <div className="h-20 w-full max-w-2xl rounded-lg bg-surface animate-pulse" />
-                  <div className="h-16 w-full max-w-xl rounded-lg bg-surface animate-pulse" />
-                </div>
-              )}
-
-              <MessageList
-                messages={messages}
-                isStreaming={isStreaming}
-                streamingCitations={streamingCitations}
-                mode={uiTab === 'coach' ? 'coach' : currentMode}
-                uiLang={uiLang}
-                onSelectPrompt={handleShellSend}
-                onAddToBuilder={onAddToBuilder}
-                onAskCoach={onAskCoach}
-                onOpenCompInBuilder={onOpenCompInBuilder}
-                onInspectEntity={handleInspectEntity}
-              />
-            </div>
-
-            {uiTab === 'coach' && (
-              <CoachSpotBar
-                spot={coachSpot}
-                onChange={onCoachSpotChange}
-                onEvaluate={handleEvaluateSpot}
-                data={set19Data}
-                lang={uiLang}
-                importedBoardIds={importedBoardIds}
-                onClearImportedBoard={onClearImportedBoard}
-                disabled={isStreaming}
-              />
-            )}
-
-            {uiTab === 'codex' && messages.length > 0 && (
-              <SuggestionChips
-                lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
-                lang={uiLang}
-                onSelect={handleShellSend}
-              />
-            )}
-
-            <Composer
-              onSend={handleShellSend}
-              onAbort={onAbort}
-              isStreaming={isStreaming}
-              disabled={isStreaming}
-              data={set19Data}
-              lang={uiLang}
-              enableAutocomplete={uiTab === 'codex'}
-              showDirectLlmToggle={!isDemoMode && uiTab === 'codex'}
-              directLlm={directLlmActive}
-              onToggleDirectLlm={() => onModeChange(directLlmActive ? 'rag' : 'normal')}
-              placeholder={
-                uiTab === 'coach'
-                  ? (uiLang === 'vi'
-                      ? 'Mô tả thêm về máu, vàng hoặc đối thủ...'
-                      : 'Add lobby notes (HP, gold, contested)...')
-                  : (uiLang === 'vi'
-                      ? 'Tra cứu 94 tướng, tộc, đồ, lõi...'
-                      : 'Search 94 units, traits, items, augments...')
-              }
-            />
-          </>
         )}
+
+        {/* Messages Area */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+          {messagesLoading && (
+            <div className="absolute inset-0 z-10 bg-canvas/90 p-6 space-y-4">
+              <div className="h-4 w-48 rounded bg-elevated animate-pulse" />
+              <div className="h-20 w-full max-w-2xl rounded-lg bg-surface animate-pulse" />
+              <div className="h-16 w-full max-w-xl rounded-lg bg-surface animate-pulse" />
+            </div>
+          )}
+
+          <MessageList
+            messages={messages}
+            isStreaming={isStreaming}
+            streamingCitations={streamingCitations}
+            mode={uiTab === 'coach' ? 'coach' : currentMode}
+            uiLang={uiLang}
+            onSelectPrompt={handleShellSend}
+            onAddToBuilder={onAddToBuilder}
+            onAskCoach={onAskCoach}
+            onOpenCompInBuilder={onOpenCompInBuilder}
+            onInspectEntity={handleInspectEntity}
+          />
+        </div>
+
+        {uiTab === 'coach' && (
+          <CoachSpotBar
+            spot={coachSpot}
+            onChange={onCoachSpotChange}
+            onEvaluate={handleEvaluateSpot}
+            data={set19Data}
+            lang={uiLang}
+            importedBoardIds={importedBoardIds}
+            onClearImportedBoard={onClearImportedBoard}
+            disabled={isStreaming}
+          />
+        )}
+
+        {uiTab === 'codex' && messages.length > 0 && (
+          <SuggestionChips
+            lastMessage={lastUserMessage || messages[messages.length - 1]?.content || ''}
+            lang={uiLang}
+            onSelect={handleShellSend}
+          />
+        )}
+
+        <Composer
+          onSend={handleShellSend}
+          onAbort={onAbort}
+          isStreaming={isStreaming}
+          disabled={isStreaming}
+          data={set19Data}
+          lang={uiLang}
+          enableAutocomplete={uiTab === 'codex'}
+          showDirectLlmToggle={!isDemoMode && uiTab === 'codex'}
+          directLlm={directLlmActive}
+          onToggleDirectLlm={() => onModeChange(directLlmActive ? 'rag' : 'normal')}
+          placeholder={
+            uiTab === 'coach'
+              ? (uiLang === 'vi'
+                  ? 'Mô tả thêm về máu, vàng hoặc đối thủ...'
+                  : 'Add lobby notes (HP, gold, contested)...')
+              : (uiLang === 'vi'
+                  ? 'Tra cứu 94 tướng, tộc, đồ, lõi...'
+                  : 'Search 94 units, traits, items, augments...')
+          }
+        />
       </main>
     </div>
   );

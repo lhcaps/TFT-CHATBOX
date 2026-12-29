@@ -176,3 +176,40 @@ def test_full_demo_zero_template_leaks_and_relations(full_demo):
         assert sample["icon"].startswith("https://raw.communitydragon.org/latest/game/")
         assert sample["icon"].endswith(".png")
 
+
+def test_builder_playbooks_and_slam_ids_exist_in_full_demo(full_demo):
+    import re
+
+    champ_ids = {c["id"] for c in full_demo["champions"]}
+    item_ids = {i["id"] for i in full_demo["items"]}
+    trait_ids = {t["id"] for t in full_demo["traits"]}
+
+    pb_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "set19Playbooks.ts").read_text(encoding="utf-8")
+    rules_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "boardRules.ts").read_text(encoding="utf-8")
+    slam_src = (REPO_ROOT / "apps" / "frontend" / "src" / "builder" / "itemSlamEngine.ts").read_text(encoding="utf-8")
+
+    # Assert every unitId / carryId exists in 94 Set 19 champions
+    for m in re.finditer(r"(?:unitId|carryId):\s*'([^']+)'", pb_src):
+        uid = m.group(1)
+        assert uid in champ_ids, f"Broken unitId '{uid}' in set19Playbooks.ts"
+
+    # Assert every coreTraits entry exists in 50 Set 19 traits
+    for block in re.findall(r"coreTraits:\s*\[([^\]]+)\]", pb_src):
+        for tid in re.findall(r"'([^']+)'", block):
+            assert tid in trait_ids, f"Broken traitId '{tid}' in set19Playbooks.ts"
+
+    # Assert every item ID in playbooks, recommended items, boardRules utility fixes, and slam engine
+    for block in re.findall(r"(?:coreItemIds|items):\s*\[([^\]]+)\]", pb_src):
+        for iid in re.findall(r"'([^']+)'", block):
+            assert iid in item_ids, f"Broken itemId '{iid}' in set19Playbooks.ts"
+    for block in re.findall(r"return\s*\[([^\]]+)\];", pb_src):
+        for iid in re.findall(r"'([^']+)'", block):
+            assert iid in item_ids, f"Broken recommended itemId '{iid}' in set19Playbooks.ts"
+    for block in re.findall(r"(?:sunder|shred|wound):\s*\[([^\]]+)\]", rules_src):
+        for iid in re.findall(r"'([^']+)'", block):
+            assert iid in item_ids, f"Broken utility itemId '{iid}' in boardRules.ts"
+    for block in re.findall(r"HIGH_FLEX_SLAMS = new Set\(\[([\s\S]*?)\]\);", slam_src):
+        for iid in re.findall(r"'([^']+)'", block):
+            assert iid in item_ids, f"Broken slam itemId '{iid}' in itemSlamEngine.ts"
+
+

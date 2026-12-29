@@ -6,9 +6,14 @@ import { FeatureFlagProvider, useAppMode } from './lib/featureFlags';
 import { useSession } from './hooks/useSession';
 import { useStreamingMessages } from './hooks/useStreamingMessages';
 import { ChatShell } from './components/ChatShell';
-import { GpuStatusBadge } from './components/GpuBadge';
-import { PatchStatus } from './components/PatchStatus';
+import { ModeTabs } from './components/ModeTabs';
 import { BUILDER_STORAGE_KEY, type BuilderState } from './components/SquadBuilder';
+import {
+  buildBuilderIndex,
+  decodeBoardHash,
+  findAutoHex,
+  type HexUnit,
+} from './builder/boardRules';
 import { SET19_META_COMP_DEFS } from './demo/demoData';
 import { loadSet19FullData, type Set19FullData } from './demo/set19FullLoader';
 import { normalizeQuery } from './demo/demoEngine';
@@ -26,27 +31,37 @@ function loadInitialLang(): UiLang {
   return 'en';
 }
 
+function emptyBuilder(): BuilderState {
+  return { stage: 'stage2', level: 4, units: [], heldComponents: [], augments: [] };
+}
+
 function loadInitialBuilder(): BuilderState {
-  if (typeof window === 'undefined') return { level: 8, slots: [] };
+  if (typeof window === 'undefined') return emptyBuilder();
   try {
     const raw = window.localStorage.getItem(BUILDER_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as BuilderState;
-      if (parsed && Array.isArray(parsed.slots) && typeof parsed.level === 'number') {
-        return parsed;
+      if (parsed && Array.isArray(parsed.units) && typeof parsed.level === 'number') {
+        return {
+          stage: parsed.stage ?? 'stage2',
+          level: parsed.level,
+          units: parsed.units,
+          heldComponents: Array.isArray(parsed.heldComponents) ? parsed.heldComponents : [],
+          augments: Array.isArray(parsed.augments) ? parsed.augments : [],
+        };
       }
     }
   } catch {
     // ignore
   }
-  return { level: 8, slots: [] };
+  return emptyBuilder();
 }
 
 function AppInner() {
   const { mode: appMode, setMode: setAppMode } = useAppMode();
   const isDemoMode = appMode === 'demo';
 
-  const [uiTab, setUiTab] = useState<UiTab>('codex');
+  const [uiTab, setUiTab] = useState<UiTab>('builder');
   const [uiLang, setUiLang] = useState<UiLang>(loadInitialLang);
   const [set19Data, setSet19Data] = useState<Set19FullData | null>(null);
   const [builderState, setBuilderState] = useState<BuilderState>(loadInitialBuilder);
@@ -85,6 +100,7 @@ function AppInner() {
   } = useStreamingMessages(sessionMessages, appMode);
 
   const streamedSessionIdRef = useRef<string | null>(null);
+  const hashRestoredRef = useRef(false);
 
   useEffect(() => {
     void loadSessions();
@@ -92,7 +108,18 @@ function AppInner() {
 
   useEffect(() => {
     void loadSet19FullData()
-      .then((d) => setSet19Data(d))
+      .then((d) => {
+        setSet19Data(d);
+        if (!hashRestoredRef.current && window.location.hash.startsWith('#b=')) {
+          hashRestoredRef.current = true;
+          const idx = buildBuilderIndex(d);
+          const restored = decodeBoardHash(window.location.hash, idx);
+          if (restored) {
+            setBuilderState(restored);
+            setUiTab('builder');
+          }
+        }
+      })
       .catch(() => {
         // Offline / missing JSON handled gracefully in UI
       });
@@ -203,25 +230,31 @@ function AppInner() {
 
   const handleAddToBuilder = useCallback(
     (champId: string) => {
+      if (!set19Data) return;
+      const unit = set19Data.champions.find((c) => c.id === champId);
+      if (!unit) return;
       setBuilderState((prev) => {
-        if (prev.slots.length >= 10) {
+        if (prev.units.length >= 10) {
           toast.error(uiLang === 'vi' ? 'Bàn cờ đã đủ 10 tướng' : 'Board already at 10 units');
           return prev;
         }
-        const nextSlots = [...prev.slots, { championId: champId, itemIds: [] }];
+        const hex = findAutoHex(unit, prev.units);
+        if (!hex) return prev;
+        const nextUnits: HexUnit[] = [...prev.units, { unitId: champId, row: hex.row, col: hex.col, itemIds: [] }];
         return {
-          level: Math.max(prev.level, Math.min(10, nextSlots.length)),
-          slots: nextSlots,
+          ...prev,
+          level: Math.max(prev.level, Math.min(10, nextUnits.length)),
+          units: nextUnits,
         };
       });
-      toast.success(uiLang === 'vi' ? 'Đã thêm vào Builder' : 'Added to Squad Builder', {
+      toast.success(uiLang === 'vi' ? 'Đã đưa tướng lên bàn cờ 4x7' : 'Placed unit on 4x7 board', {
         action: {
           label: uiLang === 'vi' ? 'Mở Builder' : 'Open',
           onClick: () => setUiTab('builder'),
         },
       });
     },
-    [uiLang],
+    [set19Data, uiLang],
   );
 
   const handleAskCoach = useCallback(
@@ -238,44 +271,54 @@ function AppInner() {
 
   const handleOpenCompInBuilder = useCallback(
     (compName: string, unitNames: string[], itemNames: string[]) => {
+      if (!set19Data) return;
       const def = SET19_META_COMP_DEFS.find(
         (c) => normalizeQuery(c.name) === normalizeQuery(compName) || normalizeQuery(c.viName) === normalizeQuery(compName),
       );
-      if (def) {
-        setBuilderState({
-          level: Math.max(8, Math.min(10, def.unitIds.length)),
-          slots: def.unitIds.map((uid) => ({
-            championId: uid,
-            itemIds: uid === def.carryId ? [...def.carryItemIds] : [],
-          })),
-        });
-      } else if (set19Data) {
-        const matchedIds: string[] = [];
-        for (const un of unitNames) {
-          const nu = normalizeQuery(un);
-          const found = set19Data.champions.find(
-            (c) => normalizeQuery(c.displayName) === nu || normalizeQuery(c.name) === nu || normalizeQuery(c.viName) === nu,
-          );
-          if (found) matchedIds.push(found.id);
-        }
-        const matchedItemIds: string[] = [];
-        for (const inm of itemNames) {
-          const ni = normalizeQuery(inm);
-          const found = set19Data.items.find(
-            (i) => normalizeQuery(i.name) === ni || normalizeQuery(i.viName) === ni,
-          );
-          if (found) matchedItemIds.push(found.id);
-        }
-        setBuilderState({
-          level: Math.max(8, Math.min(10, matchedIds.length)),
-          slots: matchedIds.map((id, idx) => ({
-            championId: id,
-            itemIds: idx === matchedIds.length - 1 ? matchedItemIds.slice(0, 3) : [],
-          })),
+      const placed: HexUnit[] = [];
+      const targetUnitIds = def
+        ? def.unitIds
+        : unitNames
+            .map((un) => {
+              const nu = normalizeQuery(un);
+              return set19Data.champions.find(
+                (c) => normalizeQuery(c.displayName) === nu || normalizeQuery(c.name) === nu || normalizeQuery(c.viName) === nu,
+              )?.id;
+            })
+            .filter((x): x is string => Boolean(x));
+
+      const carryItemIds = def
+        ? def.carryItemIds
+        : itemNames
+            .map((inm) => {
+              const ni = normalizeQuery(inm);
+              return set19Data.items.find((i) => normalizeQuery(i.name) === ni || normalizeQuery(i.viName) === ni)?.id;
+            })
+            .filter((x): x is string => Boolean(x));
+
+      for (const uid of targetUnitIds) {
+        const unit = set19Data.champions.find((c) => c.id === uid);
+        if (!unit) continue;
+        const hex = findAutoHex(unit, placed);
+        if (!hex) break;
+        const isCarry = def ? uid === def.carryId : uid === targetUnitIds[targetUnitIds.length - 1];
+        placed.push({
+          unitId: uid,
+          row: hex.row,
+          col: hex.col,
+          itemIds: isCarry ? carryItemIds.slice(0, 3) : [],
         });
       }
+
+      setBuilderState({
+        stage: 'stage4',
+        level: Math.max(8, Math.min(10, placed.length)),
+        units: placed,
+        heldComponents: [],
+        augments: [],
+      });
       setUiTab('builder');
-      toast.success(uiLang === 'vi' ? 'Đã nạp đội hình vào Builder' : 'Loaded comp into Builder');
+      toast.success(uiLang === 'vi' ? 'Đã xếp đội hình lên bàn 4x7' : 'Loaded comp onto 4x7 board');
     },
     [set19Data, uiLang],
   );
@@ -305,20 +348,19 @@ function AppInner() {
       clearChatError();
       clearSessionsError();
       setAppMode(next);
-      toast.info(next === 'demo' ? 'Switched to Recruiter Demo Mode' : 'Switched to Local Full-Stack Mode');
+      toast.info(next === 'demo' ? 'Switched to Demo Mode' : 'Switched to Local Mode');
     },
     [appMode, abort, clearChatError, clearSessionsError, setAppMode],
   );
 
   return (
     <div className="flex flex-col h-[100dvh] overflow-hidden bg-canvas text-ink">
-      {/* Subtle 1px Set 19 Prismatic Tour backstage hairline */}
       <div className="prismatic-hairline shrink-0 w-full" aria-hidden="true" />
-      {/* Global Utility Bar */}
-      <header className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 h-11 border-b border-border bg-sidebar">
+      {/* Clean Single-Row Header (Zero Decorative Pills) */}
+      <header className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 h-11 border-b border-border bg-sidebar">
         <div className="flex items-center gap-2 min-w-0">
           <svg
-            className="w-5 h-5 shrink-0 text-amber-accent"
+            className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-amber-accent"
             viewBox="0 0 24 24"
             fill="none"
             aria-hidden="true"
@@ -333,28 +375,24 @@ function AppInner() {
           <span className="text-sm font-semibold tracking-tight text-ink whitespace-nowrap">
             Hexline
           </span>
-          <span className="hidden lg:inline text-xs font-mono text-ink-muted whitespace-nowrap">
-            Set 19 · Prismatic Tour
+          <span className="hidden xl:inline text-[11px] font-mono text-ink-muted whitespace-nowrap">
+            Set 19 · 19.2b
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <GpuStatusBadge />
-          <PatchStatus />
+        <ModeTabs value={uiTab} onChange={handleTabChange} />
 
-          {/* EN | VI Language Toggle */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <div
             role="group"
             aria-label="Language"
-            className="inline-flex items-center rounded-md border border-border bg-canvas p-0.5 text-[11px] font-mono"
+            className="inline-flex items-center rounded-md border border-border bg-canvas p-0.5 text-[10.5px] font-mono"
           >
             <button
               type="button"
               onClick={() => setUiLang('en')}
-              className={`px-1.5 py-0.5 rounded transition-colors duration-150 cursor-pointer ${
-                uiLang === 'en'
-                  ? 'bg-elevated text-ink font-semibold'
-                  : 'text-ink-muted hover:text-ink'
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                uiLang === 'en' ? 'bg-elevated text-ink font-semibold' : 'text-ink-muted hover:text-ink'
               }`}
             >
               EN
@@ -362,29 +400,24 @@ function AppInner() {
             <button
               type="button"
               onClick={() => setUiLang('vi')}
-              className={`px-1.5 py-0.5 rounded transition-colors duration-150 cursor-pointer ${
-                uiLang === 'vi'
-                  ? 'bg-elevated text-amber-accent font-semibold'
-                  : 'text-ink-muted hover:text-ink'
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                uiLang === 'vi' ? 'bg-elevated text-amber-accent font-semibold' : 'text-ink-muted hover:text-ink'
               }`}
             >
               VI
             </button>
           </div>
 
-          {/* PixelPoint Feature-Flagged Mode Switcher */}
           <div
             role="group"
             aria-label="Runtime mode"
-            className="inline-flex items-center rounded-md border border-border bg-canvas p-0.5 text-[11px] font-mono"
+            className="hidden sm:inline-flex items-center rounded-md border border-border bg-canvas p-0.5 text-[10.5px] font-mono"
           >
             <button
               type="button"
               onClick={() => handleSwitchAppMode('demo')}
-              className={`px-2 py-0.5 rounded transition-colors duration-150 cursor-pointer ${
-                isDemoMode
-                  ? 'bg-amber-soft text-amber-accent font-semibold'
-                  : 'text-ink-muted hover:text-ink'
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                isDemoMode ? 'bg-amber-soft text-amber-accent font-semibold' : 'text-ink-muted hover:text-ink'
               }`}
             >
               DEMO
@@ -392,10 +425,8 @@ function AppInner() {
             <button
               type="button"
               onClick={() => handleSwitchAppMode('local')}
-              className={`px-2 py-0.5 rounded transition-colors duration-150 cursor-pointer ${
-                !isDemoMode
-                  ? 'bg-ok-soft text-ok font-semibold'
-                  : 'text-ink-muted hover:text-ink'
+              className={`px-1.5 py-0.5 rounded cursor-pointer ${
+                !isDemoMode ? 'bg-ok-soft text-ok font-semibold' : 'text-ink-muted hover:text-ink'
               }`}
             >
               LOCAL

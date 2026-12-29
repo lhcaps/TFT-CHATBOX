@@ -1,0 +1,481 @@
+import React, { memo, useState } from 'react';
+import { ArrowRightLeft, BookOpen, X } from 'lucide-react';
+import type { UiLang } from '../api/types';
+import type { BuilderIndex, HexUnit, PositioningWarning } from '../builder/boardRules';
+import { getRecommendedItemsForUnit, type PlaybookUnitSlot } from '../builder/set19Playbooks';
+
+interface HexBoardProps {
+  units: HexUnit[];
+  ghostSlots: PlaybookUnitSlot[];
+  warnings: PositioningWarning[];
+  index: BuilderIndex;
+  lang: UiLang;
+  armedItemId: string | null;
+  onCancelArm: () => void;
+  onDropUnit: (unitId: string, row: number, col: number) => void;
+  onMoveHex: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  onRemoveHex: (row: number, col: number) => void;
+  onEquipItem: (row: number, col: number, itemId: string) => void;
+  onUnequipItem: (row: number, col: number, itemIdx: number) => void;
+  onTransferItems: (fromRow: number, fromCol: number, toRow: number, toCol: number) => void;
+  onInspectInCodex: (query: string) => void;
+  onApplyStage?: () => void;
+  stageNum?: string;
+}
+
+const COST_FILL: Record<number, string> = {
+  1: 'oklch(0.42 0.012 255)',
+  2: 'oklch(0.54 0.105 158)',
+  3: 'oklch(0.54 0.105 240)',
+  4: 'oklch(0.54 0.12 325)',
+  5: 'oklch(0.70 0.14 72)',
+  7: 'oklch(0.78 0.145 72)',
+};
+
+interface HexCellProps {
+  row: number;
+  col: number;
+  placed: HexUnit | null;
+  ghost: PlaybookUnitSlot | null;
+  warning: PositioningWarning | null;
+  index: BuilderIndex;
+  lang: UiLang;
+  isArmedTarget: boolean;
+  isSelected: boolean;
+  onDragStartHex: (e: React.DragEvent, row: number, col: number) => void;
+  onDragOverHex: (e: React.DragEvent) => void;
+  onDropOnHex: (e: React.DragEvent, row: number, col: number) => void;
+  onClickHex: (row: number, col: number) => void;
+  onRemove: (row: number, col: number) => void;
+}
+
+const HexCell = memo(function HexCell({
+  row,
+  col,
+  placed,
+  ghost,
+  warning,
+  index,
+  lang,
+  isArmedTarget,
+  isSelected,
+  onDragStartHex,
+  onDragOverHex,
+  onDropOnHex,
+  onClickHex,
+  onRemove,
+}: HexCellProps) {
+  const unit = placed ? index.unitsById.get(placed.unitId) : null;
+  const ghostUnit = !unit && ghost ? index.unitsById.get(ghost.unitId) : null;
+  const borderBg = unit
+    ? COST_FILL[unit.cost] ?? COST_FILL[1]
+    : isArmedTarget
+      ? 'oklch(0.76 0.145 72)'
+      : isSelected
+        ? 'oklch(0.76 0.145 72)'
+        : ghostUnit
+          ? 'oklch(0.55 0.08 72 / 0.55)'
+          : 'oklch(0.285 0.012 255)';
+
+  return (
+    <div
+      style={{ width: 'var(--hex-w)', height: 'var(--hex-h)', background: borderBg }}
+      className="relative shrink-0 hex-clip flex items-center justify-center transition-colors duration-150 cursor-pointer group"
+      draggable={Boolean(unit)}
+      onDragStart={unit ? (e) => onDragStartHex(e, row, col) : undefined}
+      onDragOver={onDragOverHex}
+      onDrop={(e) => onDropOnHex(e, row, col)}
+      onClick={() => onClickHex(row, col)}
+      onContextMenu={(e) => {
+        if (unit) {
+          e.preventDefault();
+          onRemove(row, col);
+        }
+      }}
+      title={
+        unit
+          ? `${lang === 'vi' ? unit.viName : unit.displayName} (${unit.cost}c · R${unit.stats.range})`
+          : ghostUnit
+            ? `Ghost: ${lang === 'vi' ? ghostUnit.viName : ghostUnit.displayName}`
+            : `r${row}c${col}`
+      }
+    >
+      <div
+        className="w-[calc(100%-3px)] h-[calc(100%-3px)] hex-clip bg-canvas relative flex items-center justify-center overflow-hidden"
+      >
+        {unit && (
+          <img
+            src={unit.icon}
+            alt={unit.displayName}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            data-game-icon-status="loaded"
+            className={`w-full h-full object-cover pointer-events-none ${isSelected ? 'brightness-110' : ''}`}
+          />
+        )}
+        {ghostUnit && (
+          <img
+            src={ghostUnit.icon}
+            alt={ghostUnit.displayName}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            data-game-icon-status="loaded"
+            className="w-full h-full object-cover opacity-30 pointer-events-none"
+          />
+        )}
+      </div>
+
+      {/* Warning dot for melee-back / ranged-front */}
+      {warning && (
+        <span
+          title={lang === 'vi' ? warning.msgVi : warning.msgEn}
+          className="absolute top-[14%] right-[20%] w-2 h-2 rounded-full bg-warn border border-canvas pointer-events-none"
+        />
+      )}
+
+      {/* Hover remove button */}
+      {unit && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(row, col);
+          }}
+          aria-label={`Remove ${unit.displayName}`}
+          className="opacity-0 group-hover:opacity-100 absolute top-[8%] left-[18%] w-4 h-4 rounded-full bg-canvas border border-border-strong text-ink flex items-center justify-center hover:text-danger transition-opacity duration-100 cursor-pointer"
+        >
+          <X className="w-2.5 h-2.5" strokeWidth={2} />
+        </button>
+      )}
+
+      {/* Up to 3 equipped item icons on bottom edge */}
+      {placed && placed.itemIds.length > 0 && (
+        <div className="absolute bottom-[9%] left-1/2 -translate-x-1/2 flex items-center gap-[1px] pointer-events-none">
+          {placed.itemIds.map((iid, idx) => {
+            const it = index.itemsById.get(iid);
+            return it ? (
+              <img
+                key={`${iid}-${idx}`}
+                src={it.icon}
+                alt={it.name}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                data-game-icon-status="loaded"
+                className="w-3.5 h-3.5 rounded-[2px] border border-canvas bg-canvas object-cover"
+              />
+            ) : null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+});
+
+export function HexBoard({
+  units,
+  ghostSlots,
+  warnings,
+  index,
+  lang,
+  armedItemId,
+  onCancelArm,
+  onDropUnit,
+  onMoveHex,
+  onRemoveHex,
+  onEquipItem,
+  onUnequipItem,
+  onTransferItems,
+  onInspectInCodex,
+  onApplyStage,
+  stageNum,
+}: HexBoardProps) {
+  const [selectedCoord, setSelectedCoord] = useState<{ row: number; col: number } | null>(null);
+  const [transferMode, setTransferMode] = useState(false);
+
+  const unitMap = new Map<string, HexUnit>();
+  for (const u of units) unitMap.set(`${u.row},${u.col}`, u);
+
+  const ghostMap = new Map<string, PlaybookUnitSlot>();
+  for (const g of ghostSlots) ghostMap.set(`${g.row},${g.col}`, g);
+
+  const warnMap = new Map<string, PositioningWarning>();
+  for (const w of warnings) warnMap.set(`${w.row},${w.col}`, w);
+
+  const handleDragStartHex = (e: React.DragEvent, row: number, col: number) => {
+    e.dataTransfer.setData('application/x-hex-move', `${row},${col}`);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragOverHex = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDropOnHex = (e: React.DragEvent, row: number, col: number) => {
+    e.preventDefault();
+    const moveRaw = e.dataTransfer.getData('application/x-hex-move');
+    if (moveRaw) {
+      const [fr, fc] = moveRaw.split(',').map(Number);
+      onMoveHex(fr, fc, row, col);
+      return;
+    }
+    const unitId = e.dataTransfer.getData('application/x-tft-unit');
+    if (unitId) {
+      onDropUnit(unitId, row, col);
+      return;
+    }
+    const itemId = e.dataTransfer.getData('application/x-tft-item');
+    if (itemId) {
+      onEquipItem(row, col, itemId);
+    }
+  };
+
+  const handleClickHex = (row: number, col: number) => {
+    const key = `${row},${col}`;
+    const placed = unitMap.get(key);
+    const ghost = ghostMap.get(key);
+
+    if (armedItemId && placed) {
+      onEquipItem(row, col, armedItemId);
+      return;
+    }
+    if (!placed && ghost) {
+      onDropUnit(ghost.unitId, row, col);
+      return;
+    }
+    if (!placed) {
+      setSelectedCoord(null);
+      setTransferMode(false);
+      return;
+    }
+    if (selectedCoord && selectedCoord.row === row && selectedCoord.col === col) {
+      setSelectedCoord(null);
+      setTransferMode(false);
+    } else {
+      setSelectedCoord({ row, col });
+      setTransferMode(false);
+    }
+  };
+
+  const selectedPlaced = selectedCoord ? unitMap.get(`${selectedCoord.row},${selectedCoord.col}`) : null;
+  const selectedUnit = selectedPlaced ? index.unitsById.get(selectedPlaced.unitId) : null;
+  const recItemIds = selectedUnit ? getRecommendedItemsForUnit(selectedUnit) : [];
+  const transferTargets = selectedCoord
+    ? units.filter((u) => !(u.row === selectedCoord.row && u.col === selectedCoord.col))
+    : [];
+
+  return (
+    <div className="flex flex-col items-center gap-2 contain-box">
+      {armedItemId && (
+        <div className="flex items-center gap-2 px-2.5 py-1 rounded border border-amber-border bg-amber-soft text-[11px] text-amber-accent">
+          <span>
+            {lang === 'vi'
+              ? `Chọn tướng để gắn ${index.itemsById.get(armedItemId)?.viName ?? armedItemId}`
+              : `Click a unit to equip ${index.itemsById.get(armedItemId)?.name ?? armedItemId}`}
+          </span>
+          <button type="button" onClick={onCancelArm} className="hover:text-ink cursor-pointer">
+            <X className="w-3 h-3" strokeWidth={2} />
+          </button>
+        </div>
+      )}
+
+      {/* Responsive 4x7 Hex Grid */}
+      <div className="w-full overflow-x-auto pb-1 flex justify-center">
+        <div
+          className="inline-flex flex-col py-1 px-1"
+          style={
+            {
+              '--hex-w': 'clamp(42px, 5.1vw, 64px)',
+              '--hex-h': 'calc(var(--hex-w) * 1.12)',
+              '--hex-gap': '3px',
+            } as React.CSSProperties
+          }
+        >
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className={`hex-row ${row % 2 === 1 ? 'hex-row-odd' : ''}`}>
+              {[0, 1, 2, 3, 4, 5, 6].map((col) => {
+                const k = `${row},${col}`;
+                const placed = unitMap.get(k) ?? null;
+                return (
+                  <HexCell
+                    key={k}
+                    row={row}
+                    col={col}
+                    placed={placed}
+                    ghost={ghostMap.get(k) ?? null}
+                    warning={warnMap.get(k) ?? null}
+                    index={index}
+                    lang={lang}
+                    isArmedTarget={Boolean(armedItemId && placed)}
+                    isSelected={Boolean(selectedCoord && selectedCoord.row === row && selectedCoord.col === col)}
+                    onDragStartHex={handleDragStartHex}
+                    onDragOverHex={handleDragOverHex}
+                    onDropOnHex={handleDropOnHex}
+                    onClickHex={handleClickHex}
+                    onRemove={(r, c) => {
+                      if (selectedCoord && selectedCoord.row === r && selectedCoord.col === c) {
+                        setSelectedCoord(null);
+                      }
+                      onRemoveHex(r, c);
+                    }}
+                  />
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Subtle Apply Stage button when Ghost Hexes are displayed */}
+      {ghostSlots.length > 0 && onApplyStage && (
+        <button
+          type="button"
+          onClick={onApplyStage}
+          className="px-3 py-1 rounded border border-amber-border bg-amber-soft text-amber-accent text-[11px] font-mono hover:bg-elevated active:scale-[0.97] transition-[transform,colors] duration-150 cursor-pointer"
+        >
+          {lang === 'vi' ? `Áp Dụng Vòng ${stageNum ?? ''}` : `Apply Stage ${stageNum ?? ''}`}
+        </button>
+      )}
+
+      {/* Positioning Warning Strip (only if any) */}
+      {warnings.length > 0 && (
+        <div className="text-[11px] text-warn font-mono text-center">
+          {lang === 'vi' ? warnings[0].msgVi : warnings[0].msgEn}
+          {warnings.length > 1 ? ` (+${warnings.length - 1})` : ''}
+        </div>
+      )}
+
+      {/* Compact solid-Obsidian unit popover when clicking a placed hex */}
+      {selectedPlaced && selectedUnit && selectedCoord && (
+        <div className="w-full max-w-[460px] rounded-lg border border-border-strong bg-elevated p-2.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src={selectedUnit.icon}
+                alt={selectedUnit.displayName}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded border border-border object-cover"
+              />
+              <div className="min-w-0">
+                <span className="font-semibold text-ink truncate block">
+                  {lang === 'vi' ? selectedUnit.viName : selectedUnit.displayName}
+                </span>
+                <span className="font-mono text-[10px] text-ink-muted">
+                  {selectedUnit.cost}c · {selectedUnit.role} · R{selectedUnit.stats.range}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => onInspectInCodex(selectedUnit.displayName)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-mono px-2 py-0.5 rounded border border-border bg-canvas text-ink-secondary hover:text-amber-accent cursor-pointer"
+              >
+                <BookOpen className="w-3 h-3" strokeWidth={1.75} />
+                <span>Codex</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedCoord(null)}
+                aria-label="Close popover"
+                className="p-1 rounded text-ink-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+
+          {/* Equipped items (click to unequip) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
+              {lang === 'vi' ? 'Đang cầm' : 'Equipped'}
+            </span>
+            {selectedPlaced.itemIds.length === 0 ? (
+              <span className="text-[11px] text-ink-muted">{lang === 'vi' ? 'Trống' : 'None'}</span>
+            ) : (
+              selectedPlaced.itemIds.map((iid, idx) => {
+                const it = index.itemsById.get(iid);
+                return it ? (
+                  <button
+                    key={`${iid}-${idx}`}
+                    type="button"
+                    onClick={() => onUnequipItem(selectedCoord.row, selectedCoord.col, idx)}
+                    title={lang === 'vi' ? 'Bấm để tháo' : 'Click to remove'}
+                    className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-border-strong bg-canvas hover:border-danger text-[11px] cursor-pointer"
+                  >
+                    <img src={it.icon} alt={it.name} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
+                    <span className="text-ink truncate max-w-[100px]">{lang === 'vi' ? it.viName : it.name}</span>
+                  </button>
+                ) : null;
+              })
+            )}
+          </div>
+
+          {/* 3 Recommended Items (1-click equip) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[10px] uppercase text-ink-muted w-14 shrink-0">
+              {lang === 'vi' ? 'Đề xuất' : 'BIS'}
+            </span>
+            {recItemIds.map((rid) => {
+              const it = index.itemsById.get(rid);
+              return it ? (
+                <button
+                  key={rid}
+                  type="button"
+                  disabled={selectedPlaced.itemIds.length >= 3}
+                  onClick={() => onEquipItem(selectedCoord.row, selectedCoord.col, rid)}
+                  className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-border bg-canvas hover:border-amber-border disabled:opacity-40 text-[11px] cursor-pointer"
+                >
+                  <img src={it.icon} alt={it.name} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
+                  <span className="text-ink-secondary">{lang === 'vi' ? it.viName : it.name}</span>
+                </button>
+              ) : null;
+            })}
+          </div>
+
+          {/* Transfer Items -> another unit on board */}
+          {selectedPlaced.itemIds.length > 0 && transferTargets.length > 0 && (
+            <div className="pt-1.5 border-t border-border/70">
+              {!transferMode ? (
+                <button
+                  type="button"
+                  onClick={() => setTransferMode(true)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-mono text-amber-accent hover:underline cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-3 h-3" strokeWidth={1.75} />
+                  <span>{lang === 'vi' ? 'Chuyển đồ sang tướng khác trên bàn' : 'Transfer items to another unit'}</span>
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-mono text-ink-muted mr-1">
+                    {lang === 'vi' ? 'Chọn đích:' : 'Target:'}
+                  </span>
+                  {transferTargets.map((t) => {
+                    const tu = index.unitsById.get(t.unitId);
+                    return tu ? (
+                      <button
+                        key={`${t.row}-${t.col}`}
+                        type="button"
+                        onClick={() => {
+                          onTransferItems(selectedCoord.row, selectedCoord.col, t.row, t.col);
+                          setSelectedCoord({ row: t.row, col: t.col });
+                          setTransferMode(false);
+                        }}
+                        className="inline-flex items-center gap-1 pr-1.5 pl-0.5 py-0.5 rounded border border-amber-border/60 bg-canvas hover:bg-amber-soft text-[11px] cursor-pointer"
+                      >
+                        <img src={tu.icon} alt={tu.displayName} referrerPolicy="no-referrer" className="w-4 h-4 rounded-sm object-cover" />
+                        <span className="text-ink">{lang === 'vi' ? tu.viName : tu.displayName}</span>
+                      </button>
+                    ) : null;
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
