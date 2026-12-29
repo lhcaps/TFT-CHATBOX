@@ -110,7 +110,7 @@ function renderInspector(s: ConsoleSnapshot) {
   inspectorDrawer.classList.add('open');
 
   if (s.activeStation === 'form') {
-    const fpsPct = Math.round((s.fps / 60) * 100);
+    const bustFpsPct = s.formCorpBust ? Math.round((14 / 60) * 100) : Math.round((s.fps / 60) * 100);
     const vramPct = s.formCorpBust ? 100 : 4;
     inspectorBody.innerHTML = `
       <p class="lead-copy">${escapeHtml(meta.subtitle)}</p>
@@ -118,28 +118,38 @@ function renderInspector(s: ConsoleSnapshot) {
         <button class="btn${!s.formCorpBust ? ' active' : ''}" id="btnFormDie" type="button">Source Die</button>
         <button class="btn${s.formCorpBust ? ' danger' : ''}" id="btnFormBust" type="button">Corp Bust</button>
       </div>
+      ${
+        s.formCorpBust
+          ? `<div class="tut-banner">
+              <strong>SIMULATED BLOAT: 14 FPS (BUST ONLY)</strong>
+              Only the hologram bust stutters at ~10 Hz. The console and camera stay smooth.
+            </div>
+            <button class="btn primary full" id="btnKillHologram" type="button">Kill Hologram</button>`
+          : ''
+      }
       <div class="metric-grid">
         <div class="metric-cell">
-          <div class="metric-k">Frame Rate</div>
-          <div class="metric-v ${s.formCorpBust ? 'bad' : 'ok'}">${s.fps} FPS</div>
+          <div class="metric-k">${s.formCorpBust ? 'Bust (Simulated)' : 'Frame Rate'}</div>
+          <div class="metric-v ${s.formCorpBust ? 'bad' : 'ok'}">${s.formCorpBust ? '14 FPS' : `${s.fps} FPS`}</div>
         </div>
         <div class="metric-cell">
-          <div class="metric-k">Est. VRAM</div>
+          <div class="metric-k">${s.formCorpBust ? 'Bust VRAM' : 'Est. VRAM'}</div>
           <div class="metric-v ${s.formCorpBust ? 'bad' : 'amber'}">${s.formCorpBust ? '4,820 MB' : '0.14 MB'}</div>
         </div>
       </div>
       <div class="bar-row">
-        <div class="bar-label"><span>Viewport smoothness</span><span>${s.fps} / 60</span></div>
-        <div class="bar-track"><div class="bar-fill ${s.formCorpBust ? 'bad' : ''}" style="width:${fpsPct}%"></div></div>
+        <div class="bar-label"><span>${s.formCorpBust ? 'Simulated bust frame pacing' : 'Viewport smoothness'}</span><span>${s.formCorpBust ? '14 / 60' : `${s.fps} / 60`}</span></div>
+        <div class="bar-track"><div class="bar-fill ${s.formCorpBust ? 'bad' : ''}" style="width:${bustFpsPct}%"></div></div>
       </div>
       <div class="bar-row">
         <div class="bar-label"><span>Model memory footprint</span><span>${s.formCorpBust ? '4,820 MB' : '0.14 MB'}</span></div>
         <div class="bar-track"><div class="bar-fill ${s.formCorpBust ? 'bad' : ''}" style="width:${vramPct}%"></div></div>
       </div>
-      <p class="lead-copy">Tip: You can also click the brass toggle switch right beside the pedestal on the 3D console.</p>
+      <p class="lead-copy">Tip: Click the brass switch beside the pedestal to toggle. Leaving 01 Form auto-resets to the Source Die.</p>
     `;
     document.getElementById('btnFormDie')?.addEventListener('click', () => engine.toggleCorpBust(false));
     document.getElementById('btnFormBust')?.addEventListener('click', () => engine.toggleCorpBust(true));
+    document.getElementById('btnKillHologram')?.addEventListener('click', () => engine.toggleCorpBust(false));
   } else if (s.activeStation === 'mind') {
     const feedHtml = mindLog
       .map(
@@ -274,8 +284,8 @@ function handleMindAsk(raw: string) {
 
 function updateStatsStrip(s: ConsoleSnapshot) {
   statFps.textContent = String(s.fps);
-  statFps.classList.toggle('bad', s.formCorpBust);
-  statVram.textContent = s.formCorpBust ? '4,820MB' : '0.14MB';
+  statFps.classList.remove('bad');
+  statVram.textContent = s.formCorpBust ? 'SIM 4,820MB' : '0.14MB';
   statVram.classList.toggle('bad', s.formCorpBust);
 }
 

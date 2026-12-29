@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { bakeAndMerge, type MergePart } from './merge';
 import {
   createBrushedMetalMaps,
   createNameplateTexture,
@@ -9,11 +10,30 @@ import {
   type OledDisplayHandle,
 } from './textures';
 
+export interface SharedConsoleMaterials {
+  anodizedMat: THREE.MeshStandardMaterial;
+  darkChassisMat: THREE.MeshStandardMaterial;
+  brassMat: THREE.MeshStandardMaterial;
+  slateMat: THREE.MeshStandardMaterial;
+  rubberMat: THREE.MeshStandardMaterial;
+}
+
+export interface UpperStaticBuckets {
+  anodized: MergePart[];
+  dark: MergePart[];
+  brassHeavy: MergePart[];
+  brassTrim: MergePart[];
+  slate: MergePart[];
+}
+
 export interface ConsoleRig {
   upperDeck: THREE.Group;
   lowerDeck: THREE.Group;
-  reticle: THREE.Group;
+  reticle: THREE.Mesh;
   oled: OledDisplayHandle;
+  materials: SharedConsoleMaterials;
+  buckets: UpperStaticBuckets;
+  finalizeStaticMeshes: () => void;
   update: (dt: number, elapsed: number, deckLift: number, reticleTarget: THREE.Vector3) => void;
   dispose: () => void;
 }
@@ -30,20 +50,20 @@ export function setupStudioLighting(
   envScene.dispose();
   pmrem.dispose();
 
-  // Warm studio key light casting soft shadows
+  // Warm studio key light with tight 1024x1024 shadow frustum (on-demand updates only)
   const keyLight = new THREE.DirectionalLight('#fff2dc', 2.65);
   keyLight.position.set(5.6, 9.4, 6.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 24;
-  keyLight.shadow.camera.left = -6.8;
-  keyLight.shadow.camera.right = 6.8;
-  keyLight.shadow.camera.top = 5.5;
-  keyLight.shadow.camera.bottom = -5.5;
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.025;
-  keyLight.shadow.radius = 3;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 3;
+  keyLight.shadow.camera.far = 20;
+  keyLight.shadow.camera.left = -5.4;
+  keyLight.shadow.camera.right = 5.4;
+  keyLight.shadow.camera.top = 4.2;
+  keyLight.shadow.camera.bottom = -4.2;
+  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.radius = 2;
   scene.add(keyLight);
 
   // Cool slate rim light separating brushed aluminum edges from dark void
@@ -71,6 +91,7 @@ export function setupStudioLighting(
 
 export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.PointLight): ConsoleRig {
   const disposables: Array<{ dispose: () => void }> = [];
+  const tempGeos: THREE.BufferGeometry[] = [];
   const metalMaps = createBrushedMetalMaps();
   const nameplateTex = createNameplateTexture();
   const floorTex = createStudioFloorTexture();
@@ -92,34 +113,41 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   scene.add(floor);
   disposables.push(floorGeo, floorMat);
 
-  // Shared PBR Materials
-  const anodizedMat = new THREE.MeshStandardMaterial({
-    color: '#1f2531',
-    metalness: 0.72,
-    roughness: 0.34,
-    bumpMap: metalMaps.bumpMap,
-    bumpScale: 0.008,
-    roughnessMap: metalMaps.roughnessMap,
-  });
-  const darkChassisMat = new THREE.MeshStandardMaterial({
-    color: '#141820',
-    metalness: 0.65,
-    roughness: 0.44,
-    bumpMap: metalMaps.bumpMap,
-    bumpScale: 0.006,
-  });
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: '#cfa048',
-    metalness: 0.88,
-    roughness: 0.24,
-    bumpMap: metalMaps.bumpMap,
-    bumpScale: 0.004,
-  });
-  const rubberMat = new THREE.MeshStandardMaterial({
-    color: '#11141a',
-    metalness: 0.05,
-    roughness: 0.88,
-  });
+  // Shared PBR Materials (reused across console and all 5 artifacts)
+  const materials: SharedConsoleMaterials = {
+    anodizedMat: new THREE.MeshStandardMaterial({
+      color: '#1f2531',
+      metalness: 0.72,
+      roughness: 0.34,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.008,
+      roughnessMap: metalMaps.roughnessMap,
+    }),
+    darkChassisMat: new THREE.MeshStandardMaterial({
+      color: '#141820',
+      metalness: 0.65,
+      roughness: 0.44,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.006,
+    }),
+    brassMat: new THREE.MeshStandardMaterial({
+      color: '#cfa048',
+      metalness: 0.88,
+      roughness: 0.24,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.004,
+    }),
+    slateMat: new THREE.MeshStandardMaterial({
+      color: '#232a36',
+      metalness: 0.35,
+      roughness: 0.56,
+    }),
+    rubberMat: new THREE.MeshStandardMaterial({
+      color: '#11141a',
+      metalness: 0.05,
+      roughness: 0.88,
+    }),
+  };
   const gearMat = new THREE.MeshStandardMaterial({
     color: '#2c3444',
     metalness: 0.82,
@@ -132,83 +160,57 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
     roughness: 0.3,
     metalness: 0.3,
   });
-  disposables.push(anodizedMat, darkChassisMat, brassMat, rubberMat, gearMat, pinGlowMat);
+  disposables.push(
+    materials.anodizedMat,
+    materials.darkChassisMat,
+    materials.brassMat,
+    materials.slateMat,
+    materials.rubberMat,
+    gearMat,
+    pinGlowMat,
+  );
 
   // =========================================================================
-  // LOWER DECK: "AI CHORES" CHASSIS (stays grounded, revealed on lift)
+  // LOWER DECK: "AI CHORES" CHASSIS (merged static shell + instanced machinery)
   // =========================================================================
   const lowerDeck = new THREE.Group();
   lowerDeck.name = 'lowerDeck_AI_Chores';
   scene.add(lowerDeck);
 
-  // Base plate
-  const lowerSlabGeo = new RoundedBoxGeometry(8.8, 0.24, 4.8, 4, 0.06);
-  const lowerSlab = new THREE.Mesh(lowerSlabGeo, darkChassisMat);
-  lowerSlab.position.y = -0.74;
-  lowerSlab.castShadow = true;
-  lowerSlab.receiveShadow = true;
-  lowerDeck.add(lowerSlab);
-  disposables.push(lowerSlabGeo);
-
-  // Four rubber leveling feet
-  const footGeo = new THREE.CylinderGeometry(0.28, 0.31, 0.08, 20);
-  const footPositions: Array<[number, number]> = [
-    [-3.85, -1.9],
-    [3.85, -1.9],
-    [-3.85, 1.9],
-    [3.85, 1.9],
-  ];
-  const feetInst = new THREE.InstancedMesh(footGeo, rubberMat, 4);
-  feetInst.castShadow = true;
-  feetInst.receiveShadow = true;
-  const dummy = new THREE.Object3D();
-  footPositions.forEach(([x, z], i) => {
-    dummy.position.set(x, -0.88, z);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    feetInst.setMatrixAt(i, dummy.matrix);
-  });
-  feetInst.instanceMatrix.needsUpdate = true;
-  lowerDeck.add(feetInst);
-  disposables.push(footGeo);
-
-  // Side recessed structural rails enclosing the chores machinery
-  const railLongGeo = new RoundedBoxGeometry(8.8, 0.44, 0.22, 3, 0.03);
-  const railShortGeo = new RoundedBoxGeometry(0.22, 0.44, 4.4, 3, 0.03);
-  const railBack = new THREE.Mesh(railLongGeo, darkChassisMat);
-  railBack.position.set(0, -0.42, -2.29);
-  railBack.castShadow = true;
-  railBack.receiveShadow = true;
-  lowerDeck.add(railBack);
-
-  const railLeft = new THREE.Mesh(railShortGeo, darkChassisMat);
-  railLeft.position.set(-4.29, -0.42, 0);
-  railLeft.castShadow = true;
-  railLeft.receiveShadow = true;
-  lowerDeck.add(railLeft);
-
-  const railRight = new THREE.Mesh(railShortGeo, darkChassisMat);
-  railRight.position.set(4.29, -0.42, 0);
-  railRight.castShadow = true;
-  railRight.receiveShadow = true;
-  lowerDeck.add(railRight);
-
-  // Subtle front low sill so internals remain visible when lifted
+  const lowerSlabGeo = new RoundedBoxGeometry(8.8, 0.24, 4.8, 3, 0.06);
+  const railLongGeo = new RoundedBoxGeometry(8.8, 0.44, 0.22, 2, 0.03);
+  const railShortGeo = new RoundedBoxGeometry(0.22, 0.44, 4.4, 2, 0.03);
   const frontSillGeo = new RoundedBoxGeometry(8.8, 0.14, 0.18, 2, 0.02);
-  const frontSill = new THREE.Mesh(frontSillGeo, darkChassisMat);
-  frontSill.position.set(0, -0.57, 2.31);
-  lowerDeck.add(frontSill);
-  disposables.push(railLongGeo, railShortGeo, frontSillGeo);
+  const footGeo = new THREE.CylinderGeometry(0.28, 0.31, 0.08, 14);
+  tempGeos.push(lowerSlabGeo, railLongGeo, railShortGeo, frontSillGeo, footGeo);
 
-  // Instanced compute server blades / heatsink fins inside lower deck (24 blocks)
+  const lowerChassisGeo = bakeAndMerge([
+    { geo: lowerSlabGeo, pos: [0, -0.74, 0] },
+    { geo: railLongGeo, pos: [0, -0.42, -2.29] },
+    { geo: railShortGeo, pos: [-4.29, -0.42, 0] },
+    { geo: railShortGeo, pos: [4.29, -0.42, 0] },
+    { geo: frontSillGeo, pos: [0, -0.57, 2.31] },
+    { geo: footGeo, pos: [-3.85, -0.88, -1.9] },
+    { geo: footGeo, pos: [3.85, -0.88, -1.9] },
+    { geo: footGeo, pos: [-3.85, -0.88, 1.9] },
+    { geo: footGeo, pos: [3.85, -0.88, 1.9] },
+  ]);
+  const lowerChassis = new THREE.Mesh(lowerChassisGeo, materials.darkChassisMat);
+  lowerChassis.castShadow = true;
+  lowerChassis.receiveShadow = true;
+  lowerDeck.add(lowerChassis);
+  disposables.push(lowerChassisGeo);
+
+  // Instanced compute server blades (no castShadow — tucked inside dark chassis)
+  const dummy = new THREE.Object3D();
   const bladeGeo = new RoundedBoxGeometry(0.22, 0.36, 1.38, 2, 0.025);
   const bladeCount = 24;
   const blades = new THREE.InstancedMesh(bladeGeo, gearMat, bladeCount);
-  blades.castShadow = true;
+  blades.castShadow = false;
   blades.receiveShadow = true;
   const ledPinGeo = new THREE.BoxGeometry(0.06, 0.04, 0.04);
   const ledPins = new THREE.InstancedMesh(ledPinGeo, pinGlowMat, bladeCount);
+  ledPins.castShadow = false;
 
   for (let i = 0; i < bladeCount; i++) {
     const col = i % 12;
@@ -231,7 +233,7 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   lowerDeck.add(blades, ledPins);
   disposables.push(bladeGeo, ledPinGeo);
 
-  // Instanced toothed brass/steel gears spinning slowly along center spine (8 gears)
+  // Instanced spinning brass gears (castShadow=false so continuous spin never dirties shadow map)
   const gearShape = new THREE.Shape();
   const teeth = 10;
   const outerR = 0.42;
@@ -254,12 +256,12 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
     bevelEnabled: true,
     bevelThickness: 0.015,
     bevelSize: 0.012,
-    bevelSegments: 2,
+    bevelSegments: 1,
   });
   gearGeo.rotateX(-Math.PI / 2);
   const gearCount = 8;
-  const gearInst = new THREE.InstancedMesh(gearGeo, brassMat, gearCount);
-  gearInst.castShadow = true;
+  const gearInst = new THREE.InstancedMesh(gearGeo, materials.brassMat, gearCount);
+  gearInst.castShadow = false;
   gearInst.receiveShadow = true;
   const gearCoords: Array<[number, number, number]> = [
     [-2.8, 0.0, 1.0],
@@ -275,43 +277,65 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   disposables.push(gearGeo);
 
   // Four corner telescoping brass lift columns connecting lower & upper decks
-  const colGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.0, 20);
+  const colGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.0, 14);
   const colPositions: Array<[number, number]> = [
     [-3.9, -1.95],
     [3.9, -1.95],
     [-3.9, 1.95],
     [3.9, 1.95],
   ];
-  const columns = new THREE.InstancedMesh(colGeo, brassMat, 4);
+  const columns = new THREE.InstancedMesh(colGeo, materials.brassMat, 4);
   columns.castShadow = true;
   columns.receiveShadow = true;
   lowerDeck.add(columns);
   disposables.push(colGeo);
 
   // =========================================================================
-  // UPPER DECK: "HUMAN PLAY" CONSOLE SURFACE (lifts on 05 WORLD cutaway)
+  // UPPER DECK: "HUMAN PLAY" CONSOLE SURFACE (merged static buckets)
   // =========================================================================
   const upperDeck = new THREE.Group();
   upperDeck.name = 'upperDeck_Human_Play';
   scene.add(upperDeck);
 
+  const buckets: UpperStaticBuckets = {
+    anodized: [],
+    dark: [],
+    brassHeavy: [],
+    brassTrim: [],
+    slate: [],
+  };
+
   // Main brushed anodized aluminum slab
-  const slabGeo = new RoundedBoxGeometry(8.8, 0.24, 4.8, 5, 0.07);
-  const slab = new THREE.Mesh(slabGeo, anodizedMat);
-  slab.position.y = -0.12;
-  slab.castShadow = true;
-  slab.receiveShadow = true;
-  upperDeck.add(slab);
-  disposables.push(slabGeo);
-
-  // Crisp subtle recessed amber trim line running along front upper edge
+  const slabGeo = new RoundedBoxGeometry(8.8, 0.24, 4.8, 3, 0.07);
   const trimGeo = new THREE.BoxGeometry(8.3, 0.014, 0.025);
-  const trimMesh = new THREE.Mesh(trimGeo, brassMat);
-  trimMesh.position.set(0, 0.002, 2.26);
-  upperDeck.add(trimMesh);
-  disposables.push(trimGeo);
+  const boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.028, 6);
+  const housingGeo = new RoundedBoxGeometry(2.86, 0.96, 0.24, 3, 0.045);
+  const bezelTrimGeo = new RoundedBoxGeometry(2.68, 0.82, 0.02, 1, 0.01);
+  const strutGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.56, 10);
+  tempGeos.push(slabGeo, trimGeo, boltGeo, housingGeo, bezelTrimGeo, strutGeo);
 
-  // Etched front nameplate angled cleanly along the front skirt
+  buckets.anodized.push({ geo: slabGeo, pos: [0, -0.12, 0] });
+  buckets.brassTrim.push({ geo: trimGeo, pos: [0, 0.002, 2.26] });
+
+  const boltCoords: Array<[number, number]> = [
+    [-4.12, -2.12], [-2.1, -2.12], [2.1, -2.12], [4.12, -2.12],
+    [-4.12, 0.0], [4.12, 0.0],
+    [-4.12, 2.12], [-2.4, 2.12], [2.4, 2.12], [4.12, 2.12],
+    [-1.1, -2.12], [1.1, -2.12],
+  ];
+  boltCoords.forEach(([x, z], i) => {
+    buckets.brassTrim.push({ geo: boltGeo, pos: [x, 0.012, z], rot: [0, i * 0.4, 0] });
+  });
+
+  // Rear-center angled OLED housing + bezel + brass struts (merged into buckets)
+  buckets.dark.push({ geo: housingGeo, pos: [0, 0.46, -1.96], rot: [-0.32, 0, 0] });
+  buckets.brassTrim.push({ geo: bezelTrimGeo, pos: [0, 0.465, -1.842], rot: [-0.32, 0, 0] });
+  buckets.brassHeavy.push(
+    { geo: strutGeo, pos: [-1.22, 0.26, -2.14], rot: [0.48, 0, 0] },
+    { geo: strutGeo, pos: [1.22, 0.26, -2.14], rot: [0.48, 0, 0] },
+  );
+
+  // Etched front nameplate (unique texture)
   const plateGeo = new THREE.PlaneGeometry(3.4, 0.42);
   const plateMat = new THREE.MeshStandardMaterial({
     map: nameplateTex,
@@ -320,57 +344,11 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   });
   const plate = new THREE.Mesh(plateGeo, plateMat);
   plate.position.set(0, -0.09, 2.415);
+  plate.castShadow = false;
   upperDeck.add(plate);
   disposables.push(plateGeo, plateMat);
 
-  // 12 instanced brass hex bolts around perimeter
-  const boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.028, 6);
-  const boltCoords: Array<[number, number]> = [
-    [-4.12, -2.12],
-    [-2.1, -2.12],
-    [2.1, -2.12],
-    [4.12, -2.12],
-    [-4.12, 0.0],
-    [4.12, 0.0],
-    [-4.12, 2.12],
-    [-2.4, 2.12],
-    [2.4, 2.12],
-    [4.12, 2.12],
-    [-1.1, -2.12],
-    [1.1, -2.12],
-  ];
-  const bolts = new THREE.InstancedMesh(boltGeo, brassMat, boltCoords.length);
-  bolts.castShadow = true;
-  boltCoords.forEach(([x, z], i) => {
-    dummy.position.set(x, 0.012, z);
-    dummy.rotation.set(0, i * 0.4, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    bolts.setMatrixAt(i, dummy.matrix);
-  });
-  bolts.instanceMatrix.needsUpdate = true;
-  upperDeck.add(bolts);
-  disposables.push(boltGeo);
-
-  // Rear-center angled OLED telemetry screen housing
-  const oledGroup = new THREE.Group();
-  oledGroup.position.set(0, 0.0, -1.96);
-  upperDeck.add(oledGroup);
-
-  const housingGeo = new RoundedBoxGeometry(2.86, 0.96, 0.24, 4, 0.045);
-  const housing = new THREE.Mesh(housingGeo, darkChassisMat);
-  housing.position.set(0, 0.46, 0);
-  housing.rotation.x = -0.32;
-  housing.castShadow = true;
-  housing.receiveShadow = true;
-  oledGroup.add(housing);
-
-  const bezelTrimGeo = new RoundedBoxGeometry(2.68, 0.82, 0.02, 2, 0.01);
-  const bezelTrim = new THREE.Mesh(bezelTrimGeo, brassMat);
-  bezelTrim.position.set(0, 0.465, 0.118);
-  bezelTrim.rotation.x = -0.32;
-  oledGroup.add(bezelTrim);
-
+  // OLED screen plane (unique dynamic CanvasTexture)
   const screenGeo = new THREE.PlaneGeometry(2.58, 0.76);
   const screenMat = new THREE.MeshStandardMaterial({
     map: oled.texture,
@@ -382,29 +360,13 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
     envMapIntensity: 0.05,
   });
   const screen = new THREE.Mesh(screenGeo, screenMat);
-  screen.position.set(0, 0.468, 0.132);
+  screen.position.set(0, 0.468, -1.828);
   screen.rotation.x = -0.32;
-  oledGroup.add(screen);
-  disposables.push(housingGeo, bezelTrimGeo, screenGeo, screenMat);
+  screen.castShadow = false;
+  upperDeck.add(screen);
+  disposables.push(screenGeo, screenMat);
 
-  // Two angled brass side struts supporting the OLED housing
-  const strutGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.56, 12);
-  [-1.22, 1.22].forEach((sx) => {
-    const strut = new THREE.Mesh(strutGeo, brassMat);
-    strut.position.set(sx, 0.26, -0.18);
-    strut.rotation.x = 0.48;
-    strut.castShadow = true;
-    oledGroup.add(strut);
-  });
-  disposables.push(strutGeo);
-
-  // =========================================================================
-  // M.I.K.E. 1PX BRASS RETICLE CURSOR (not an orb, not a glowing face)
-  // =========================================================================
-  const reticle = new THREE.Group();
-  reticle.name = 'mikeReticleCursor';
-  reticle.position.set(0, 0.24, 0.2);
-
+  // M.I.K.E. 1px Brass Reticle Cursor (all 11 pieces merged into 1 single draw call!)
   const retMat = new THREE.MeshStandardMaterial({
     color: '#eab354',
     emissive: '#d99b38',
@@ -417,53 +379,86 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   const centerPinGeo = new THREE.BoxGeometry(0.026, 0.026, 0.026);
   const cornerHGeo = new THREE.BoxGeometry(0.075, 0.014, 0.014);
   const cornerVGeo = new THREE.BoxGeometry(0.014, 0.014, 0.075);
-
-  reticle.add(new THREE.Mesh(barXGeo, retMat));
-  reticle.add(new THREE.Mesh(barZGeo, retMat));
-  reticle.add(new THREE.Mesh(centerPinGeo, retMat));
-
+  const reticleParts: MergePart[] = [
+    { geo: barXGeo },
+    { geo: barZGeo },
+    { geo: centerPinGeo },
+  ];
   const corners: Array<[number, number]> = [
-    [-0.24, -0.24],
-    [0.24, -0.24],
-    [-0.24, 0.24],
-    [0.24, 0.24],
+    [-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24],
   ];
   corners.forEach(([cx, cz]) => {
-    const h = new THREE.Mesh(cornerHGeo, retMat);
-    h.position.set(cx - Math.sign(cx) * 0.032, 0, cz);
-    const v = new THREE.Mesh(cornerVGeo, retMat);
-    v.position.set(cx, 0, cz - Math.sign(cz) * 0.032);
-    reticle.add(h, v);
+    reticleParts.push(
+      { geo: cornerHGeo, pos: [cx - Math.sign(cx) * 0.032, 0, cz] },
+      { geo: cornerVGeo, pos: [cx, 0, cz - Math.sign(cz) * 0.032] },
+    );
   });
-
+  const reticleGeo = bakeAndMerge(reticleParts);
+  const reticle = new THREE.Mesh(reticleGeo, retMat);
+  reticle.name = 'mikeReticleCursor';
+  reticle.position.set(0, 0.24, 0.2);
+  reticle.castShadow = false;
   upperDeck.add(reticle);
-  disposables.push(retMat, barXGeo, barZGeo, centerPinGeo, cornerHGeo, cornerVGeo);
+  disposables.push(retMat, reticleGeo, barXGeo, barZGeo, centerPinGeo, cornerHGeo, cornerVGeo);
 
-  // Subtle floor brass label plates along front edge pointing to station indices
+  let finalized = false;
+  function finalizeStaticMeshes() {
+    if (finalized) return;
+    finalized = true;
+
+    const specs: Array<{
+      parts: MergePart[];
+      mat: THREE.Material;
+      cast: boolean;
+      receive: boolean;
+    }> = [
+      { parts: buckets.anodized, mat: materials.anodizedMat, cast: true, receive: true },
+      { parts: buckets.dark, mat: materials.darkChassisMat, cast: true, receive: true },
+      { parts: buckets.brassHeavy, mat: materials.brassMat, cast: true, receive: true },
+      { parts: buckets.brassTrim, mat: materials.brassMat, cast: false, receive: true },
+      { parts: buckets.slate, mat: materials.slateMat, cast: true, receive: true },
+    ];
+
+    for (const s of specs) {
+      if (s.parts.length === 0) continue;
+      const mergedGeo = bakeAndMerge(s.parts);
+      const mesh = new THREE.Mesh(mergedGeo, s.mat);
+      mesh.castShadow = s.cast;
+      mesh.receiveShadow = s.receive;
+      upperDeck.add(mesh);
+      disposables.push(mergedGeo);
+    }
+
+    for (const g of tempGeos) g.dispose();
+    tempGeos.length = 0;
+  }
+
   const currentReticle = new THREE.Vector3(0, 0.24, 0.2);
+  let lastLiftApplied = -1;
 
   function update(dt: number, elapsed: number, deckLift: number, reticleTarget: THREE.Vector3) {
-    // Lift upper deck smoothly and extend telescoping brass columns
+    // Update deck lift & telescoping columns only when changed
     const liftY = deckLift * 1.18;
-    upperDeck.position.y = liftY;
+    if (Math.abs(deckLift - lastLiftApplied) > 0.0005) {
+      lastLiftApplied = deckLift;
+      upperDeck.position.y = liftY;
 
-    const colBottom = -0.62;
-    const colTop = liftY - 0.22;
-    const colHeight = Math.max(0.4, colTop - colBottom);
-    const colMid = (colBottom + colTop) * 0.5;
-    colPositions.forEach(([x, z], i) => {
-      dummy.position.set(x, colMid, z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, colHeight, 1);
-      dummy.updateMatrix();
-      columns.setMatrixAt(i, dummy.matrix);
-    });
-    columns.instanceMatrix.needsUpdate = true;
+      const colBottom = -0.62;
+      const colTop = liftY - 0.22;
+      const colHeight = Math.max(0.4, colTop - colBottom);
+      const colMid = (colBottom + colTop) * 0.5;
+      colPositions.forEach(([x, z], i) => {
+        dummy.position.set(x, colMid, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, colHeight, 1);
+        dummy.updateMatrix();
+        columns.setMatrixAt(i, dummy.matrix);
+      });
+      columns.instanceMatrix.needsUpdate = true;
+      underDeckLight.intensity = deckLift * 1.65;
+    }
 
-    // Warm reveal light inside lower deck proportional to lift
-    underDeckLight.intensity = deckLift * 1.65;
-
-    // Slowly counter-rotate lower brass gears
+    // Slowly counter-rotate lower brass gears (no shadow updates!)
     const gearSpinSpeed = 0.35 + deckLift * 0.45;
     gearCoords.forEach(([gx, gz, dir], i) => {
       dummy.position.set(gx, -0.58, gz);
@@ -474,7 +469,7 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
     });
     gearInst.instanceMatrix.needsUpdate = true;
 
-    // Glide 1px brass reticle smoothly with tiny living micro-bob
+    // Glide 1px brass reticle smoothly with gentle hover micro-bob
     const lerpAlpha = 1 - Math.exp(-dt * 9.5);
     currentReticle.lerp(reticleTarget, lerpAlpha);
     reticle.position.set(
@@ -486,8 +481,9 @@ export function createConsoleRig(scene: THREE.Scene, underDeckLight: THREE.Point
   }
 
   function dispose() {
+    for (const g of tempGeos) g.dispose();
     disposables.forEach((d) => d.dispose());
   }
 
-  return { upperDeck, lowerDeck, reticle, oled, update, dispose };
+  return { upperDeck, lowerDeck, reticle, oled, materials, buckets, finalizeStaticMeshes, update, dispose };
 }

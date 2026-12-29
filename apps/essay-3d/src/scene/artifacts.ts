@@ -1,19 +1,15 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { StationId } from '../story';
+import type { SharedConsoleMaterials, UpperStaticBuckets } from './console';
+import { bakeAndMerge, createInvisibleHitbox } from './merge';
 import {
-  createBrushedMetalMaps,
   createCartridgeTexture,
   createDossierTexture,
   createKeycapTexture,
   createSourceCheckerTexture,
   createTrackTrayTexture,
 } from './textures';
-
-export interface ArtifactActionMeta {
-  stationId: StationId;
-  action?: 'toggleCorpBust' | 'pressKeycap' | 'toggleFrictionOverride' | 'replayCrack' | 'hexlineCartridge';
-}
 
 export interface ArtifactsState {
   activeStation: StationId;
@@ -29,11 +25,16 @@ export interface ArtifactsHandle {
   triggerKeycapPress: () => void;
   triggerCrackRun: () => { expectedTimeSec: number };
   getCrackProgress: () => { running: boolean; elapsedDisplay: string; clipped: boolean };
-  update: (dt: number, elapsed: number, state: ArtifactsState) => void;
+  /** Returns true only when a shadow-casting dynamic mesh moved enough to require a shadow map refresh. */
+  update: (dt: number, elapsed: number, state: ArtifactsState) => boolean;
   dispose: () => void;
 }
 
-function tagInteractive(obj: THREE.Object3D, stationId: StationId, action?: ArtifactActionMeta['action']) {
+function tagInteractive(
+  obj: THREE.Object3D,
+  stationId: StationId,
+  action?: 'toggleCorpBust' | 'pressKeycap' | 'toggleFrictionOverride' | 'replayCrack' | 'hexlineCartridge',
+) {
   obj.userData.stationId = stationId;
   if (action) obj.userData.action = action;
 }
@@ -58,58 +59,29 @@ function createFolderGeometry(width: number, depth: number, tabOffset: number, t
     bevelEnabled: true,
     bevelThickness: 0.008,
     bevelSize: 0.008,
-    bevelSegments: 2,
+    bevelSegments: 1,
   });
   geo.rotateX(-Math.PI / 2);
   return geo;
 }
 
-export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
+export function createArtifacts(
+  upperDeck: THREE.Group,
+  mats: SharedConsoleMaterials,
+  buckets: UpperStaticBuckets,
+): ArtifactsHandle {
   const disposables: Array<{ dispose: () => void }> = [];
   const hitMeshes: THREE.Object3D[] = [];
   const dummy = new THREE.Object3D();
 
-  const metalMaps = createBrushedMetalMaps();
   const checkerTex = createSourceCheckerTexture();
   const keycapTexBloat = createKeycapTexture(false);
   const keycapTexPatched = createKeycapTexture(true);
   const trayTex = createTrackTrayTexture();
   const cartridgeTex = createCartridgeTexture();
-  disposables.push(
-    metalMaps.bumpMap,
-    metalMaps.roughnessMap,
-    checkerTex,
-    keycapTexBloat,
-    keycapTexPatched,
-    trayTex,
-    cartridgeTex,
-  );
+  disposables.push(checkerTex, keycapTexBloat, keycapTexPatched, trayTex, cartridgeTex);
 
-  // Shared materials
-  const anodizedMat = new THREE.MeshStandardMaterial({
-    color: '#1b212c',
-    metalness: 0.72,
-    roughness: 0.36,
-    bumpMap: metalMaps.bumpMap,
-    bumpScale: 0.006,
-  });
-  const slateMat = new THREE.MeshStandardMaterial({
-    color: '#232a36',
-    metalness: 0.35,
-    roughness: 0.56,
-  });
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: '#d2a24a',
-    metalness: 0.9,
-    roughness: 0.22,
-    bumpMap: metalMaps.bumpMap,
-    bumpScale: 0.004,
-  });
-  const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: '#151922',
-    metalness: 0.78,
-    roughness: 0.38,
-  });
+  // Small shared accent materials
   const accentCrimsonMat = new THREE.MeshStandardMaterial({
     color: '#e14964',
     emissive: '#f43f5e',
@@ -131,21 +103,30 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     roughness: 0.3,
     metalness: 0.1,
   });
-  disposables.push(
-    anodizedMat,
-    slateMat,
-    brassMat,
-    darkMetalMat,
-    accentCrimsonMat,
-    accentEmeraldMat,
-    seamMagentaMat,
-  );
+  disposables.push(accentCrimsonMat, accentEmeraldMat, seamMagentaMat);
+
+  const addHitbox = (
+    w: number,
+    h: number,
+    d: number,
+    pos: [number, number, number],
+    stationId: StationId,
+    action?: 'toggleCorpBust' | 'pressKeycap' | 'toggleFrictionOverride' | 'replayCrack' | 'hexlineCartridge',
+  ) => {
+    const hb = createInvisibleHitbox(w, h, d, pos, stationId, action);
+    upperDeck.add(hb);
+    hitMeshes.push(hb);
+    disposables.push(hb.geometry);
+    return hb;
+  };
 
   // =========================================================================
-  // 01 FORM : Brass Lathe Pedestal + Source Die + Toggle Switch + Corp Bust
+  // 01 FORM (-2.85, 0, -0.55)
   // =========================================================================
+  const fx = -2.85;
+  const fz = -0.55;
   const formGroup = new THREE.Group();
-  formGroup.position.set(-2.85, 0, -0.55);
+  formGroup.position.set(fx, 0, fz);
   upperDeck.add(formGroup);
 
   const pedProfile = [
@@ -157,32 +138,33 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     new THREE.Vector2(0.56, 0.22),
     new THREE.Vector2(0.0, 0.22),
   ];
-  const pedGeo = new THREE.LatheGeometry(pedProfile, 36);
-  const pedMesh = new THREE.Mesh(pedGeo, brassMat);
-  pedMesh.castShadow = true;
-  pedMesh.receiveShadow = true;
-  tagInteractive(pedMesh, 'form');
-  hitMeshes.push(pedMesh);
-  formGroup.add(pedMesh);
+  const pedGeo = new THREE.LatheGeometry(pedProfile, 28);
+  buckets.brassHeavy.push({ geo: pedGeo, pos: [fx, 0, fz] });
   disposables.push(pedGeo);
 
-  // 4 instanced brass mounting screws flush on stepped pedestal rim
-  const screwGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.025, 10);
-  const pedScrews = new THREE.InstancedMesh(screwGeo, darkMetalMat, 4);
+  const screwGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.025, 8);
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
-    dummy.position.set(Math.cos(a) * 0.65, 0.165, Math.sin(a) * 0.65);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    pedScrews.setMatrixAt(i, dummy.matrix);
+    buckets.dark.push({
+      geo: screwGeo,
+      pos: [fx + Math.cos(a) * 0.65, 0.165, fz + Math.sin(a) * 0.65],
+    });
   }
-  pedScrews.instanceMatrix.needsUpdate = true;
-  formGroup.add(pedScrews);
   disposables.push(screwGeo);
 
-  // Source Engine Missing-Texture Die (solid rounded ceramic/plastic cube)
-  const dieGeo = new RoundedBoxGeometry(0.84, 0.84, 0.84, 5, 0.085);
+  // Brass toggle base & collar merged into static console buckets
+  const tbGeo = new RoundedBoxGeometry(0.36, 0.14, 0.56, 2, 0.03);
+  const collarGeo = new THREE.CylinderGeometry(0.095, 0.115, 0.09, 14);
+  buckets.anodized.push({ geo: tbGeo, pos: [fx + 0.95, 0.07, fz + 0.06] });
+  buckets.brassHeavy.push({ geo: collarGeo, pos: [fx + 0.95, 0.16, fz + 0.06] });
+  disposables.push(tbGeo, collarGeo);
+
+  // Invisible hitboxes for merged static pedestal & toggle switch
+  addHitbox(1.52, 0.28, 1.52, [fx, 0.14, fz], 'form');
+  addHitbox(0.46, 0.58, 0.64, [fx + 0.95, 0.29, fz + 0.06], 'form', 'toggleCorpBust');
+
+  // Source Engine Missing-Texture Die (static at rest; rotates gently only while viewing 01 Form)
+  const dieGeo = new RoundedBoxGeometry(0.84, 0.84, 0.84, 3, 0.085);
   const dieMat = new THREE.MeshStandardMaterial({
     map: checkerTex,
     roughness: 0.44,
@@ -198,7 +180,7 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
   formGroup.add(sourceDie);
   disposables.push(dieGeo, dieMat);
 
-  // Optional bloated fake "Corp Hologram" bust (intentionally tacky purple/cyan!)
+  // Optional Corp Hologram Bust (2 merged draw calls, castShadow=false, quantized 10 Hz transform ONLY on bust!)
   const corpBust = new THREE.Group();
   corpBust.position.y = 0.22;
   corpBust.visible = false;
@@ -211,8 +193,7 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     roughness: 0.18,
     metalness: 0.2,
     transparent: true,
-    opacity: 0.72,
-    wireframe: false,
+    opacity: 0.76,
     flatShading: true,
   });
   const haloMat = new THREE.MeshBasicMaterial({
@@ -222,183 +203,167 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     opacity: 0.65,
   });
   const bustShouldersGeo = new THREE.CylinderGeometry(0.22, 0.48, 0.42, 7);
-  const bustShoulders = new THREE.Mesh(bustShouldersGeo, bustMat);
-  bustShoulders.position.y = 0.24;
   const bustHeadGeo = new THREE.IcosahedronGeometry(0.28, 1);
-  const bustHead = new THREE.Mesh(bustHeadGeo, bustMat);
-  bustHead.position.y = 0.68;
+  const bustBodyGeo = bakeAndMerge([
+    { geo: bustShouldersGeo, pos: [0, 0.24, 0] },
+    { geo: bustHeadGeo, pos: [0, 0.68, 0] },
+  ]);
+  const bustBody = new THREE.Mesh(bustBodyGeo, bustMat);
+  bustBody.castShadow = false;
+  tagInteractive(bustBody, 'form');
+  hitMeshes.push(bustBody);
+
   const halo1Geo = new THREE.TorusGeometry(0.56, 0.022, 6, 18);
-  const halo1 = new THREE.Mesh(halo1Geo, haloMat);
-  halo1.position.y = 0.66;
-  halo1.rotation.x = 1.1;
   const halo2Geo = new THREE.TorusGeometry(0.7, 0.018, 6, 18);
-  const halo2 = new THREE.Mesh(halo2Geo, haloMat);
-  halo2.position.y = 0.62;
-  halo2.rotation.set(0.6, 0.8, 0.2);
+  const bustHalosGeo = bakeAndMerge([
+    { geo: halo1Geo, pos: [0, 0.66, 0], rot: [1.1, 0, 0] },
+    { geo: halo2Geo, pos: [0, 0.62, 0], rot: [0.6, 0.8, 0.2] },
+  ]);
+  const bustHalos = new THREE.Mesh(bustHalosGeo, haloMat);
+  bustHalos.castShadow = false;
 
-  corpBust.add(bustShoulders, bustHead, halo1, halo2);
-  tagInteractive(bustHead, 'form');
-  tagInteractive(bustShoulders, 'form');
-  hitMeshes.push(bustHead, bustShoulders);
-  disposables.push(bustMat, haloMat, bustShouldersGeo, bustHeadGeo, halo1Geo, halo2Geo);
+  corpBust.add(bustBody, bustHalos);
+  disposables.push(
+    bustMat, haloMat, bustBodyGeo, bustHalosGeo,
+    bustShouldersGeo, bustHeadGeo, halo1Geo, halo2Geo,
+  );
 
-  // Brass toggle switch beside pedestal (direct click toggles Corp Bust)
-  const formToggleBase = new THREE.Group();
-  formToggleBase.position.set(0.95, 0, 0.06);
-  formGroup.add(formToggleBase);
-
-  const tbGeo = new RoundedBoxGeometry(0.36, 0.14, 0.56, 3, 0.03);
-  const tbMesh = new THREE.Mesh(tbGeo, anodizedMat);
-  tbMesh.position.y = 0.07;
-  tbMesh.castShadow = true;
-  tbMesh.receiveShadow = true;
-  tagInteractive(tbMesh, 'form', 'toggleCorpBust');
-  hitMeshes.push(tbMesh);
-  formToggleBase.add(tbMesh);
-
-  const collarGeo = new THREE.CylinderGeometry(0.095, 0.115, 0.09, 20);
-  const collar = new THREE.Mesh(collarGeo, brassMat);
-  collar.position.y = 0.16;
-  tagInteractive(collar, 'form', 'toggleCorpBust');
-  hitMeshes.push(collar);
-  formToggleBase.add(collar);
-
+  // Brass toggle lever (rod + tip merged into 1 draw call)
   const formLeverPivot = new THREE.Group();
-  formLeverPivot.position.y = 0.17;
-  formToggleBase.add(formLeverPivot);
-  const leverRodGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.34, 14);
-  const leverRod = new THREE.Mesh(leverRodGeo, brassMat);
-  leverRod.position.y = 0.17;
-  leverRod.castShadow = true;
-  const leverTipGeo = new THREE.SphereGeometry(0.055, 16, 12);
-  const leverTip = new THREE.Mesh(leverTipGeo, brassMat);
-  leverTip.position.y = 0.34;
-  tagInteractive(leverRod, 'form', 'toggleCorpBust');
-  tagInteractive(leverTip, 'form', 'toggleCorpBust');
-  hitMeshes.push(leverRod, leverTip);
-  formLeverPivot.add(leverRod, leverTip);
-  disposables.push(tbGeo, collarGeo, leverRodGeo, leverTipGeo);
+  formLeverPivot.position.set(0.95, 0.17, 0.06);
+  formGroup.add(formLeverPivot);
+  const leverRodGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.34, 10);
+  const leverTipGeo = new THREE.SphereGeometry(0.055, 12, 10);
+  const formLeverGeo = bakeAndMerge([
+    { geo: leverRodGeo, pos: [0, 0.17, 0] },
+    { geo: leverTipGeo, pos: [0, 0.34, 0] },
+  ]);
+  const formLeverMesh = new THREE.Mesh(formLeverGeo, mats.brassMat);
+  formLeverMesh.castShadow = true;
+  tagInteractive(formLeverMesh, 'form', 'toggleCorpBust');
+  hitMeshes.push(formLeverMesh);
+  formLeverPivot.add(formLeverMesh);
+  disposables.push(formLeverGeo, leverRodGeo, leverTipGeo);
 
   // =========================================================================
-  // 02 MIND : Stacked Beveled ExtrudeGeometry Case Folders pinned by Brass Rivet
+  // 02 MIND (0.0, 0, -0.45) : 5 fanning ExtrudeGeometry folders
   // =========================================================================
+  const mx = 0.0;
+  const mz = -0.45;
   const mindGroup = new THREE.Group();
-  mindGroup.position.set(0.0, 0, -0.45);
+  mindGroup.position.set(mx, 0, mz);
   upperDeck.add(mindGroup);
 
-  const trayPadGeo = new RoundedBoxGeometry(2.15, 0.07, 1.56, 3, 0.025);
-  const trayPad = new THREE.Mesh(trayPadGeo, darkMetalMat);
-  trayPad.position.y = 0.035;
-  trayPad.castShadow = true;
-  trayPad.receiveShadow = true;
-  tagInteractive(trayPad, 'mind');
-  hitMeshes.push(trayPad);
-  mindGroup.add(trayPad);
+  const trayPadGeo = new RoundedBoxGeometry(2.15, 0.07, 1.56, 2, 0.025);
+  buckets.dark.push({ geo: trayPadGeo, pos: [mx, 0.035, mz] });
   disposables.push(trayPadGeo);
 
-  const folderSpecs = [
-    { code: 'FILE 05', title: 'HEXLINE PROOF', tabOff: 0.42, accent: false },
-    { code: 'FILE 04', title: '0.04u SEAM STRAT', tabOff: 0.12, accent: false },
-    { code: 'FILE 03', title: '200ms INPUT AUDIT', tabOff: -0.18, accent: false },
-    { code: 'FILE 02', title: 'REPO RECALL NOTES', tabOff: -0.48, accent: false },
-    { code: 'FILE 01', title: 'MIKE ROSS PROFILE', tabOff: -0.78, accent: true },
-  ];
-
-  const folderPivots: THREE.Group[] = [];
   const rivetX = -0.78;
   const rivetZ = 0.46;
+  const rivetGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.34, 16);
+  buckets.brassHeavy.push({ geo: rivetGeo, pos: [mx + rivetX, 0.22, mz + rivetZ] });
+  disposables.push(rivetGeo);
+
+  addHitbox(2.18, 0.35, 1.6, [mx, 0.17, mz], 'mind');
+
+  const folderSpecs = [
+    { code: 'FILE 05', title: 'HEXLINE PROOF', tabOff: 0.42, accent: false, hasLabel: false },
+    { code: 'FILE 04', title: '0.04u SEAM STRAT', tabOff: 0.12, accent: false, hasLabel: false },
+    { code: 'FILE 03', title: '200ms INPUT AUDIT', tabOff: -0.18, accent: false, hasLabel: true },
+    { code: 'FILE 02', title: 'REPO RECALL NOTES', tabOff: -0.48, accent: false, hasLabel: true },
+    { code: 'FILE 01', title: 'MIKE ROSS PROFILE', tabOff: -0.78, accent: true, hasLabel: true },
+  ];
+
+  const folderBaseMat = new THREE.MeshStandardMaterial({
+    color: '#1e242f',
+    roughness: 0.72,
+    metalness: 0.1,
+  });
+  const folderAccentMat = new THREE.MeshStandardMaterial({
+    color: '#2b241d',
+    roughness: 0.72,
+    metalness: 0.1,
+  });
+  disposables.push(folderBaseMat, folderAccentMat);
+
+  const folderPivots: THREE.Group[] = [];
+  const labelGeoShared = new THREE.PlaneGeometry(1.52, 1.02);
+  disposables.push(labelGeoShared);
 
   folderSpecs.forEach((spec, idx) => {
-    const fTex = createDossierTexture(spec.code, spec.title, spec.accent);
-    disposables.push(fTex);
-
     const pivot = new THREE.Group();
     pivot.position.set(rivetX, 0.075 + idx * 0.042, rivetZ);
     mindGroup.add(pivot);
 
     const fGeo = createFolderGeometry(1.66, 1.12, spec.tabOff, 0.34);
-    const fMat = new THREE.MeshStandardMaterial({
-      color: spec.accent ? '#2b241d' : '#1e242f',
-      roughness: 0.72,
-      metalness: 0.1,
-    });
-    const fMesh = new THREE.Mesh(fGeo, fMat);
-    // Offset so rotation originates from bottom-left brass rivet
+    const fMesh = new THREE.Mesh(fGeo, spec.accent ? folderAccentMat : folderBaseMat);
     fMesh.position.set(-rivetX, 0, -rivetZ);
-    fMesh.castShadow = true;
+    fMesh.castShadow = idx === folderSpecs.length - 1;
     fMesh.receiveShadow = true;
     tagInteractive(fMesh, 'mind');
     hitMeshes.push(fMesh);
     pivot.add(fMesh);
+    disposables.push(fGeo);
 
-    const labelGeo = new THREE.PlaneGeometry(1.52, 1.02);
-    const labelMat = new THREE.MeshStandardMaterial({
-      map: fTex,
-      roughness: 0.8,
-      metalness: 0.04,
-    });
-    const label = new THREE.Mesh(labelGeo, labelMat);
-    label.rotation.x = -Math.PI / 2;
-    label.position.set(-rivetX, 0.039, -rivetZ + 0.02);
-    tagInteractive(label, 'mind');
-    hitMeshes.push(label);
-    pivot.add(label);
+    if (spec.hasLabel) {
+      const fTex = createDossierTexture(spec.code, spec.title, spec.accent);
+      const labelMat = new THREE.MeshStandardMaterial({
+        map: fTex,
+        roughness: 0.8,
+        metalness: 0.04,
+      });
+      const label = new THREE.Mesh(labelGeoShared, labelMat);
+      label.rotation.x = -Math.PI / 2;
+      label.position.set(-rivetX, 0.039, -rivetZ + 0.02);
+      label.castShadow = false;
+      tagInteractive(label, 'mind');
+      hitMeshes.push(label);
+      pivot.add(label);
+      disposables.push(fTex, labelMat);
+    }
 
-    disposables.push(fGeo, fMat, labelGeo, labelMat);
     folderPivots.push(pivot);
   });
 
-  // Brass corner rivet pin holding the dossier stack
-  const rivetGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.34, 24);
-  const rivet = new THREE.Mesh(rivetGeo, brassMat);
-  rivet.position.set(rivetX, 0.22, rivetZ);
-  rivet.castShadow = true;
-  tagInteractive(rivet, 'mind');
-  hitMeshes.push(rivet);
-  mindGroup.add(rivet);
-  disposables.push(rivetGeo);
-
   // =========================================================================
-  // 03 FRICTION : Tactile Mechanical Switch Keycap + Brass Override Lever
+  // 03 FRICTION (-1.85, 0, 1.15) : Mechanical keycap + brass override lever
   // =========================================================================
+  const rx = -1.85;
+  const rz = 1.15;
   const frictionGroup = new THREE.Group();
-  frictionGroup.position.set(-1.85, 0, 1.15);
+  frictionGroup.position.set(rx, 0, rz);
   upperDeck.add(frictionGroup);
 
-  const swBaseGeo = new RoundedBoxGeometry(1.06, 0.22, 1.06, 4, 0.055);
-  const swBase = new THREE.Mesh(swBaseGeo, anodizedMat);
-  swBase.position.y = 0.11;
-  swBase.castShadow = true;
-  swBase.receiveShadow = true;
-  tagInteractive(swBase, 'friction', 'pressKeycap');
-  hitMeshes.push(swBase);
-  frictionGroup.add(swBase);
+  const swBaseGeo = new RoundedBoxGeometry(1.06, 0.22, 1.06, 3, 0.055);
+  const swCollarGeo = new RoundedBoxGeometry(0.84, 0.08, 0.84, 2, 0.03);
+  const ledBezelGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.05, 12);
+  const ovPlateGeo = new RoundedBoxGeometry(0.46, 0.14, 0.84, 2, 0.035);
+  const slotGeo = new THREE.BoxGeometry(0.08, 0.02, 0.46);
 
-  // Brass inner collar frame
-  const swCollarGeo = new RoundedBoxGeometry(0.84, 0.08, 0.84, 3, 0.03);
-  const swCollar = new THREE.Mesh(swCollarGeo, brassMat);
-  swCollar.position.y = 0.22;
-  swCollar.castShadow = true;
-  frictionGroup.add(swCollar);
+  buckets.anodized.push({ geo: swBaseGeo, pos: [rx, 0.11, rz] });
+  buckets.brassHeavy.push({ geo: swCollarGeo, pos: [rx, 0.22, rz] });
+  buckets.dark.push(
+    { geo: ledBezelGeo, pos: [rx + 0.41, 0.23, rz - 0.4] },
+    { geo: ovPlateGeo, pos: [rx + 0.92, 0.07, rz] },
+    { geo: slotGeo, pos: [rx + 0.92, 0.135, rz] },
+  );
+  disposables.push(swBaseGeo, swCollarGeo, ledBezelGeo, ovPlateGeo, slotGeo);
 
-  // Exposed cross-stem underneath keycap
+  addHitbox(1.1, 0.5, 1.1, [rx, 0.25, rz], 'friction', 'pressKeycap');
+  addHitbox(0.52, 0.58, 0.88, [rx + 0.92, 0.29, rz], 'friction', 'toggleFrictionOverride');
+
+  // Merged switch cross-stem + LED indicator (1 draw call, flips material crimson <-> emerald)
   const stemGeo = new THREE.BoxGeometry(0.24, 0.16, 0.06);
-  const stemA = new THREE.Mesh(stemGeo, accentCrimsonMat);
-  stemA.position.y = 0.31;
-  const stemB = new THREE.Mesh(stemGeo, accentCrimsonMat);
-  stemB.rotation.y = Math.PI / 2;
-  stemB.position.y = 0.31;
-  frictionGroup.add(stemA, stemB);
-
-  // Status LED bezel beside keycap
-  const ledBezelGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.05, 18);
-  const ledBezel = new THREE.Mesh(ledBezelGeo, darkMetalMat);
-  ledBezel.position.set(0.41, 0.23, -0.4);
-  frictionGroup.add(ledBezel);
-  const ledGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.055, 14);
-  const ledMesh = new THREE.Mesh(ledGeo, accentCrimsonMat);
-  ledMesh.position.set(0.41, 0.235, -0.4);
-  frictionGroup.add(ledMesh);
+  const ledGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.055, 10);
+  const stemAndLedGeo = bakeAndMerge([
+    { geo: stemGeo, pos: [0, 0.31, 0] },
+    { geo: stemGeo, pos: [0, 0.31, 0], rot: [0, Math.PI / 2, 0] },
+    { geo: ledGeo, pos: [0.41, 0.235, -0.4] },
+  ]);
+  const stemAndLed = new THREE.Mesh(stemAndLedGeo, accentCrimsonMat);
+  stemAndLed.castShadow = false;
+  frictionGroup.add(stemAndLed);
+  disposables.push(stemAndLedGeo, stemGeo, ledGeo);
 
   // Sculpted 3D Keycap group that depresses vertically along Y
   const keycapGroup = new THREE.Group();
@@ -406,7 +371,7 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
   keycapGroup.position.y = keycapRestY;
   frictionGroup.add(keycapGroup);
 
-  const keycapGeo = new RoundedBoxGeometry(0.76, 0.28, 0.76, 4, 0.06);
+  const keycapGeo = new RoundedBoxGeometry(0.76, 0.28, 0.76, 3, 0.06);
   const keycapMat = new THREE.MeshStandardMaterial({
     color: '#202632',
     roughness: 0.46,
@@ -428,117 +393,54 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
   const capTop = new THREE.Mesh(capTopGeo, capTopMat);
   capTop.rotation.x = -Math.PI / 2;
   capTop.position.y = 0.143;
+  capTop.castShadow = false;
   tagInteractive(capTop, 'friction', 'pressKeycap');
   hitMeshes.push(capTop);
   keycapGroup.add(capTop);
+  disposables.push(keycapGeo, keycapMat, capTopGeo, capTopMat);
 
-  // Adjacent Brass Mike Override Lever
-  const overrideGroup = new THREE.Group();
-  overrideGroup.position.set(0.92, 0, 0);
-  frictionGroup.add(overrideGroup);
-
-  const ovPlateGeo = new RoundedBoxGeometry(0.46, 0.14, 0.84, 3, 0.035);
-  const ovPlate = new THREE.Mesh(ovPlateGeo, darkMetalMat);
-  ovPlate.position.y = 0.07;
-  ovPlate.castShadow = true;
-  ovPlate.receiveShadow = true;
-  tagInteractive(ovPlate, 'friction', 'toggleFrictionOverride');
-  hitMeshes.push(ovPlate);
-  overrideGroup.add(ovPlate);
-
-  const slotGeo = new THREE.BoxGeometry(0.08, 0.02, 0.46);
-  const slotMesh = new THREE.Mesh(slotGeo, rubberMatSafe());
-  slotMesh.position.y = 0.135;
-  overrideGroup.add(slotMesh);
-
+  // Adjacent Brass Mike Override Lever (bar + knob merged into 1 draw call)
   const ovPivot = new THREE.Group();
-  ovPivot.position.y = 0.14;
-  overrideGroup.add(ovPivot);
+  ovPivot.position.set(0.92, 0.14, 0);
+  frictionGroup.add(ovPivot);
 
-  const ovBarGeo = new THREE.CylinderGeometry(0.032, 0.038, 0.36, 14);
-  const ovBar = new THREE.Mesh(ovBarGeo, brassMat);
-  ovBar.position.y = 0.18;
-  ovBar.castShadow = true;
+  const ovBarGeo = new THREE.CylinderGeometry(0.032, 0.038, 0.36, 10);
   const ovKnobGeo = new THREE.BoxGeometry(0.24, 0.09, 0.12);
-  const ovKnob = new THREE.Mesh(ovKnobGeo, brassMat);
-  ovKnob.position.y = 0.36;
-  ovKnob.castShadow = true;
-  tagInteractive(ovBar, 'friction', 'toggleFrictionOverride');
-  tagInteractive(ovKnob, 'friction', 'toggleFrictionOverride');
-  hitMeshes.push(ovBar, ovKnob);
-  ovPivot.add(ovBar, ovKnob);
-
-  disposables.push(
-    swBaseGeo,
-    swCollarGeo,
-    stemGeo,
-    ledBezelGeo,
-    ledGeo,
-    keycapGeo,
-    keycapMat,
-    capTopGeo,
-    capTopMat,
-    ovPlateGeo,
-    slotGeo,
-    ovBarGeo,
-    ovKnobGeo,
-    slotMesh.material as THREE.Material,
-  );
+  const ovLeverGeo = bakeAndMerge([
+    { geo: ovBarGeo, pos: [0, 0.18, 0] },
+    { geo: ovKnobGeo, pos: [0, 0.36, 0] },
+  ]);
+  const ovLever = new THREE.Mesh(ovLeverGeo, mats.brassMat);
+  ovLever.castShadow = true;
+  tagInteractive(ovLever, 'friction', 'toggleFrictionOverride');
+  hitMeshes.push(ovLever);
+  ovPivot.add(ovLever);
+  disposables.push(ovLeverGeo, ovBarGeo, ovKnobGeo);
 
   // =========================================================================
-  // 04 CRACK : Miniature 3D Diorama Wall Track + 0.04u Seam Plug + Rolling Puck
+  // 04 CRACK (0.75, 0, 1.15) : Diorama Wall Track + 0.04u Seam Plug + Puck
   // =========================================================================
+  const cx = 0.75;
+  const cz = 1.15;
   const crackGroup = new THREE.Group();
-  crackGroup.position.set(0.75, 0, 1.15);
+  crackGroup.position.set(cx, 0, cz);
   upperDeck.add(crackGroup);
 
-  const dFrameGeo = new RoundedBoxGeometry(2.38, 0.14, 1.48, 3, 0.04);
-  const dFrame = new THREE.Mesh(dFrameGeo, anodizedMat);
-  dFrame.position.y = 0.07;
-  dFrame.castShadow = true;
-  dFrame.receiveShadow = true;
-  tagInteractive(dFrame, 'crack', 'replayCrack');
-  hitMeshes.push(dFrame);
-  crackGroup.add(dFrame);
-
-  const dSurfaceGeo = new THREE.PlaneGeometry(2.22, 1.32);
-  const dSurfaceMat = new THREE.MeshStandardMaterial({
-    map: trayTex,
-    roughness: 0.72,
-    metalness: 0.12,
-  });
-  const dSurface = new THREE.Mesh(dSurfaceGeo, dSurfaceMat);
-  dSurface.rotation.x = -Math.PI / 2;
-  dSurface.position.y = 0.143;
-  dSurface.receiveShadow = true;
-  tagInteractive(dSurface, 'crack', 'replayCrack');
-  hitMeshes.push(dSurface);
-  crackGroup.add(dSurface);
-
-  // Outer brass rail rim hints
+  const dFrameGeo = new RoundedBoxGeometry(2.38, 0.14, 1.48, 2, 0.04);
   const rimFBGeo = new THREE.BoxGeometry(2.3, 0.045, 0.04);
   const rimLRGeo = new THREE.BoxGeometry(0.04, 0.045, 1.4);
-  [
-    [0, 0.16, -0.68],
-    [0, 0.16, 0.68],
-  ].forEach(([x, y, z]) => {
-    const m = new THREE.Mesh(rimFBGeo, brassMat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    crackGroup.add(m);
-  });
-  [
-    [-1.13, 0.16, 0],
-    [1.13, 0.16, 0],
-  ].forEach(([x, y, z]) => {
-    const m = new THREE.Mesh(rimLRGeo, brassMat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    crackGroup.add(m);
-  });
 
-  // Beveled barrier wall split into upper & lower segments leaving an intentional seam gap at z = 0.06
-  const makeWallSeg = (depth: number, zPos: number) => {
+  buckets.anodized.push({ geo: dFrameGeo, pos: [cx, 0.07, cz] });
+  buckets.brassTrim.push(
+    { geo: rimFBGeo, pos: [cx, 0.16, cz - 0.68] },
+    { geo: rimFBGeo, pos: [cx, 0.16, cz + 0.68] },
+    { geo: rimLRGeo, pos: [cx - 1.13, 0.16, cz] },
+    { geo: rimLRGeo, pos: [cx + 1.13, 0.16, cz] },
+  );
+  disposables.push(dFrameGeo, rimFBGeo, rimLRGeo);
+
+  // Two static beveled wall segments merged into slate bucket
+  const makeWallGeo = (depth: number) => {
     const wShape = new THREE.Shape();
     wShape.moveTo(-0.075, -depth * 0.5);
     wShape.lineTo(0.075, -depth * 0.5);
@@ -550,40 +452,57 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
       bevelEnabled: true,
       bevelThickness: 0.015,
       bevelSize: 0.012,
-      bevelSegments: 2,
+      bevelSegments: 1,
     });
     g.rotateX(-Math.PI / 2);
-    const mesh = new THREE.Mesh(g, slateMat);
-    mesh.position.set(-0.02, 0.145, zPos);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    tagInteractive(mesh, 'crack', 'replayCrack');
-    hitMeshes.push(mesh);
-    crackGroup.add(mesh);
-    disposables.push(g);
-    return mesh;
+    return g;
   };
-  makeWallSeg(0.56, -0.34);
-  makeWallSeg(0.28, 0.28);
+  const wallAGeo = makeWallGeo(0.56);
+  const wallBGeo = makeWallGeo(0.28);
+  buckets.slate.push(
+    { geo: wallAGeo, pos: [cx - 0.02, 0.145, cz - 0.34] },
+    { geo: wallBGeo, pos: [cx - 0.02, 0.145, cz + 0.28] },
+  );
+  disposables.push(wallAGeo, wallBGeo);
+
+  addHitbox(2.4, 0.36, 1.5, [cx, 0.18, cz], 'crack', 'replayCrack');
+
+  const dSurfaceGeo = new THREE.PlaneGeometry(2.22, 1.32);
+  const dSurfaceMat = new THREE.MeshStandardMaterial({
+    map: trayTex,
+    roughness: 0.72,
+    metalness: 0.12,
+  });
+  const dSurface = new THREE.Mesh(dSurfaceGeo, dSurfaceMat);
+  dSurface.rotation.x = -Math.PI / 2;
+  dSurface.position.y = 0.143;
+  dSurface.receiveShadow = true;
+  dSurface.castShadow = false;
+  tagInteractive(dSurface, 'crack', 'replayCrack');
+  hitMeshes.push(dSurface);
+  crackGroup.add(dSurface);
 
   // Subtle magenta trim marking the 0.04u seam gap
   const seamTrimGeo = new THREE.BoxGeometry(0.18, 0.02, 0.16);
   const seamTrim = new THREE.Mesh(seamTrimGeo, seamMagentaMat);
   seamTrim.position.set(-0.02, 0.15, 0.04);
+  seamTrim.castShadow = false;
   crackGroup.add(seamTrim);
 
-  // Retractable brass plug that slides down to seal the 0.04u seam when Sterile Wall is chosen
+  // Retractable brass plug that seals the 0.04u seam in Sterile Wall mode
   const plugGeo = new RoundedBoxGeometry(0.15, 0.22, 0.2, 2, 0.02);
-  const seamPlug = new THREE.Mesh(plugGeo, brassMat);
-  seamPlug.position.set(-0.02, 0.55, 0.04);
+  const seamPlug = new THREE.Mesh(plugGeo, mats.brassMat);
+  seamPlug.position.set(-0.02, 0.62, 0.04);
+  seamPlug.visible = false;
   seamPlug.castShadow = true;
   crackGroup.add(seamPlug);
 
-  // Goal brass ring
-  const goalRingGeo = new THREE.TorusGeometry(0.14, 0.018, 12, 28);
+  // Goal ring
+  const goalRingGeo = new THREE.TorusGeometry(0.14, 0.018, 10, 22);
   goalRingGeo.rotateX(-Math.PI / 2);
   const goalRing = new THREE.Mesh(goalRingGeo, accentEmeraldMat);
   goalRing.position.set(0.84, 0.16, -0.06);
+  goalRing.castShadow = false;
   crackGroup.add(goalRing);
 
   // Rolling 3D brass puck (LatheGeometry)
@@ -595,8 +514,8 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     new THREE.Vector2(0.065, 0.115),
     new THREE.Vector2(0.0, 0.115),
   ];
-  const puckGeo = new THREE.LatheGeometry(puckProfile, 24);
-  const puckMesh = new THREE.Mesh(puckGeo, brassMat);
+  const puckGeo = new THREE.LatheGeometry(puckProfile, 18);
+  const puckMesh = new THREE.Mesh(puckGeo, mats.brassMat);
   puckMesh.position.set(-0.84, 0.145, 0.04);
   puckMesh.castShadow = true;
   tagInteractive(puckMesh, 'crack', 'replayCrack');
@@ -605,99 +524,26 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
 
   // Instanced trail markers (up to 36 small discs)
   const trailCount = 36;
-  const trailGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.012, 10);
-  const trailInst = new THREE.InstancedMesh(trailGeo, brassMat, trailCount);
+  const trailGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.012, 8);
+  const trailInst = new THREE.InstancedMesh(trailGeo, mats.brassMat, trailCount);
   trailInst.count = 0;
+  trailInst.castShadow = false;
   crackGroup.add(trailInst);
 
-  disposables.push(
-    dFrameGeo,
-    dSurfaceGeo,
-    dSurfaceMat,
-    rimFBGeo,
-    rimLRGeo,
-    seamTrimGeo,
-    plugGeo,
-    goalRingGeo,
-    puckGeo,
-    trailGeo,
-  );
+  disposables.push(dSurfaceGeo, dSurfaceMat, seamTrimGeo, plugGeo, goalRingGeo, puckGeo, trailGeo);
 
   // =========================================================================
-  // 05 WORLD : Smoked-Glass Cover + HEXLINE Cartridge + Human Play Tokens
+  // 05 WORLD (2.75, 0, -0.25) : Smoked-Glass Cover + HEXLINE Cartridge
   // =========================================================================
+  const wx = 2.75;
+  const wz = -0.25;
   const worldGroup = new THREE.Group();
-  worldGroup.position.set(2.75, 0, -0.25);
+  worldGroup.position.set(wx, 0, wz);
   upperDeck.add(worldGroup);
 
-  const slotDockGeo = new RoundedBoxGeometry(1.76, 0.18, 2.02, 4, 0.045);
-  const slotDock = new THREE.Mesh(slotDockGeo, anodizedMat);
-  slotDock.position.y = 0.09;
-  slotDock.castShadow = true;
-  slotDock.receiveShadow = true;
-  tagInteractive(slotDock, 'world');
-  hitMeshes.push(slotDock);
-  worldGroup.add(slotDock);
-
-  // Brass cartridge cradle recess rim
-  const cradleGeo = new RoundedBoxGeometry(1.22, 0.14, 0.42, 3, 0.03);
-  const cradle = new THREE.Mesh(cradleGeo, brassMat);
-  cradle.position.set(0, 0.2, -0.25);
-  cradle.castShadow = true;
-  cradle.receiveShadow = true;
-  worldGroup.add(cradle);
-
-  // Physical HEXLINE game cartridge
-  const cartGeo = new RoundedBoxGeometry(1.06, 1.18, 0.18, 4, 0.035);
-  const cartMat = new THREE.MeshStandardMaterial({
-    color: '#181e28',
-    metalness: 0.48,
-    roughness: 0.36,
-  });
-  const cartridgeGroup = new THREE.Group();
-  cartridgeGroup.position.set(0, 0.68, -0.25);
-  worldGroup.add(cartridgeGroup);
-
-  const cartMesh = new THREE.Mesh(cartGeo, cartMat);
-  cartMesh.castShadow = true;
-  cartMesh.receiveShadow = true;
-  tagInteractive(cartMesh, 'world', 'hexlineCartridge');
-  hitMeshes.push(cartMesh);
-  cartridgeGroup.add(cartMesh);
-
-  const cartFaceGeo = new THREE.PlaneGeometry(0.94, 1.06);
-  const cartFaceMat = new THREE.MeshStandardMaterial({
-    map: cartridgeTex,
-    roughness: 0.42,
-    metalness: 0.12,
-  });
-  const cartFaceF = new THREE.Mesh(cartFaceGeo, cartFaceMat);
-  cartFaceF.position.z = 0.093;
-  tagInteractive(cartFaceF, 'world', 'hexlineCartridge');
-  hitMeshes.push(cartFaceF);
-  cartridgeGroup.add(cartFaceF);
-
-  const cartFaceB = new THREE.Mesh(cartFaceGeo, cartFaceMat);
-  cartFaceB.rotation.y = Math.PI;
-  cartFaceB.position.z = -0.093;
-  cartridgeGroup.add(cartFaceB);
-
-  // Two matte tabletop human-play tokens tucked cleanly under the sliding smoked-glass cover
-  // plus a lathe brass pawn standing right beside the upright HEXLINE cartridge (zero clipping!)
+  const slotDockGeo = new RoundedBoxGeometry(1.76, 0.18, 2.02, 2, 0.045);
+  const cradleGeo = new RoundedBoxGeometry(1.22, 0.14, 0.42, 2, 0.03);
   const hexTileGeo = new THREE.CylinderGeometry(0.24, 0.25, 0.065, 6);
-  const hexTile = new THREE.Mesh(hexTileGeo, brassMat);
-  hexTile.position.set(-0.34, 0.21, 0.50);
-  hexTile.castShadow = true;
-  hexTile.receiveShadow = true;
-  worldGroup.add(hexTile);
-
-  const hexTile2 = new THREE.Mesh(hexTileGeo, slateMat);
-  hexTile2.position.set(0.32, 0.21, 0.50);
-  hexTile2.rotation.y = Math.PI / 6;
-  hexTile2.castShadow = true;
-  hexTile2.receiveShadow = true;
-  worldGroup.add(hexTile2);
-
   const pawnProfile = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.13, 0.0),
@@ -707,20 +553,60 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     new THREE.Vector2(0.075, 0.34),
     new THREE.Vector2(0.0, 0.36),
   ];
-  const pawnGeo = new THREE.LatheGeometry(pawnProfile, 24);
-  const pawnMat = new THREE.MeshStandardMaterial({
-    color: '#d49d45',
-    roughness: 0.48,
-    metalness: 0.22,
-  });
-  const pawnMesh = new THREE.Mesh(pawnGeo, pawnMat);
-  pawnMesh.position.set(0.71, 0.18, -0.25);
-  pawnMesh.castShadow = true;
-  pawnMesh.receiveShadow = true;
-  worldGroup.add(pawnMesh);
+  const pawnGeo = new THREE.LatheGeometry(pawnProfile, 18);
 
-  // Sliding Smoked-Glass Bay Cover over the front play-token recess
-  // (zero clipping against the upright HEXLINE cartridge or OLED; zero transmission double-render pass!)
+  buckets.anodized.push({ geo: slotDockGeo, pos: [wx, 0.09, wz] });
+  buckets.brassHeavy.push(
+    { geo: cradleGeo, pos: [wx, 0.2, wz - 0.25] },
+    { geo: pawnGeo, pos: [wx + 0.71, 0.18, wz - 0.25] },
+  );
+  buckets.brassTrim.push({ geo: hexTileGeo, pos: [wx - 0.34, 0.21, wz + 0.50] });
+  buckets.slate.push({
+    geo: hexTileGeo,
+    pos: [wx + 0.32, 0.21, wz + 0.50],
+    rot: [0, Math.PI / 6, 0],
+  });
+  disposables.push(slotDockGeo, cradleGeo, hexTileGeo, pawnGeo);
+
+  addHitbox(1.8, 0.28, 2.04, [wx, 0.14, wz], 'world');
+
+  // Physical HEXLINE game cartridge
+  const cartridgeGroup = new THREE.Group();
+  cartridgeGroup.position.set(0, 0.68, -0.25);
+  worldGroup.add(cartridgeGroup);
+
+  const cartGeo = new RoundedBoxGeometry(1.06, 1.18, 0.18, 2, 0.035);
+  const cartMat = new THREE.MeshStandardMaterial({
+    color: '#181e28',
+    metalness: 0.48,
+    roughness: 0.36,
+  });
+  const cartMesh = new THREE.Mesh(cartGeo, cartMat);
+  cartMesh.castShadow = true;
+  cartMesh.receiveShadow = true;
+  tagInteractive(cartMesh, 'world', 'hexlineCartridge');
+  hitMeshes.push(cartMesh);
+  cartridgeGroup.add(cartMesh);
+
+  // Front & back printed cartridge faces merged into 1 draw call
+  const cartFaceGeo = new THREE.PlaneGeometry(0.94, 1.06);
+  const cartFacesGeo = bakeAndMerge([
+    { geo: cartFaceGeo, pos: [0, 0, 0.093] },
+    { geo: cartFaceGeo, pos: [0, 0, -0.093], rot: [0, Math.PI, 0] },
+  ]);
+  const cartFaceMat = new THREE.MeshStandardMaterial({
+    map: cartridgeTex,
+    roughness: 0.42,
+    metalness: 0.12,
+  });
+  const cartFaces = new THREE.Mesh(cartFacesGeo, cartFaceMat);
+  cartFaces.castShadow = false;
+  tagInteractive(cartFaces, 'world', 'hexlineCartridge');
+  hitMeshes.push(cartFaces);
+  cartridgeGroup.add(cartFaces);
+  disposables.push(cartGeo, cartMat, cartFaceGeo, cartFacesGeo, cartFaceMat);
+
+  // Sliding Smoked-Glass Bay Cover (1 glass mesh + 1 merged bezel frame mesh)
   const glassPivot = new THREE.Group();
   glassPivot.position.set(0, 0.28, 0.50);
   worldGroup.add(glassPivot);
@@ -740,57 +626,42 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
   });
   const glassGeo = new THREE.BoxGeometry(1.58, 0.032, 0.82);
   const glassPlate = new THREE.Mesh(glassGeo, glassMat);
-  glassPlate.position.set(0, 0, 0);
   glassPlate.castShadow = false;
   glassPlate.receiveShadow = false;
   tagInteractive(glassPlate, 'world');
   hitMeshes.push(glassPlate);
   glassPivot.add(glassPlate);
 
-  // Thin brushed frame strips around smoked glass bay cover
   const gFrameLong = new THREE.BoxGeometry(0.036, 0.048, 0.86);
   const gFrameShort = new THREE.BoxGeometry(1.64, 0.048, 0.036);
-  const gfL = new THREE.Mesh(gFrameLong, darkMetalMat);
-  gfL.position.set(-0.80, 0, 0);
-  const gfR = new THREE.Mesh(gFrameLong, darkMetalMat);
-  gfR.position.set(0.80, 0, 0);
-  const gfF = new THREE.Mesh(gFrameShort, brassMat);
-  gfF.position.set(0, 0, 0.42);
-  const gfB = new THREE.Mesh(gFrameShort, brassMat);
-  gfB.position.set(0, 0, -0.42);
-  glassPivot.add(gfL, gfR, gfF, gfB);
-
-  disposables.push(
-    slotDockGeo,
-    cradleGeo,
-    cartGeo,
-    cartMat,
-    cartFaceGeo,
-    cartFaceMat,
-    hexTileGeo,
-    pawnGeo,
-    pawnMat,
-    glassMat,
-    glassGeo,
-    gFrameLong,
-    gFrameShort,
-  );
+  const gFrameGeo = bakeAndMerge([
+    { geo: gFrameLong, pos: [-0.80, 0, 0] },
+    { geo: gFrameLong, pos: [0.80, 0, 0] },
+    { geo: gFrameShort, pos: [0, 0, 0.42] },
+    { geo: gFrameShort, pos: [0, 0, -0.42] },
+  ]);
+  const gFrameMesh = new THREE.Mesh(gFrameGeo, mats.brassMat);
+  gFrameMesh.castShadow = false;
+  glassPivot.add(gFrameMesh);
+  disposables.push(glassMat, glassGeo, gFrameGeo, gFrameLong, gFrameShort);
 
   // =========================================================================
-  // ANIMATION STATE (Keycap spring, Dossier fan, Crack puck, Glass hinge)
+  // ANIMATION STATE (tracks shadowMoved so stationary scenes skip shadow pass)
   // =========================================================================
   let keycapOffset = 0;
   let keycapVel = 0;
   let fanAmount = 0;
-  let glassAngle = 0.50;
+  let glassZ = 0.50;
   let formLeverAngle = -0.42;
   let overrideAngle = -0.42;
-  let plugY = 0.25;
+  let plugY = 0.62;
   let cartLift = 0;
   let lastPatchedApplied = false;
+  let lastBustVisible = false;
   let bustAnimTimer = 0;
+  let dieAngleY = 0.58;
+  let diePosY = 0.72;
 
-  // Crack speedrun diorama simulation
   const crackSim = {
     running: false,
     clipped: true,
@@ -800,14 +671,11 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
   };
 
   function sampleCrackPath(u: number, seamOpen: boolean): [number, number] {
-    // u in [0, 1]
     if (seamOpen) {
-      // Straight shot clipping clean through the 0.04u seam gap at (-0.02, 0.04)
       const x = -0.84 + u * 1.68;
       const z = 0.04 - Math.pow(u, 1.6) * 0.1;
       return [x, z];
     }
-    // Sterile Wall detour: bumps wall, drops down below wall, crawls around, climbs to goal
     if (u < 0.24) {
       const k = u / 0.24;
       return [-0.84 + k * 0.65, 0.04];
@@ -846,81 +714,128 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     };
   }
 
-  function update(dt: number, elapsed: number, state: ArtifactsState) {
+  function update(dt: number, elapsed: number, state: ArtifactsState): boolean {
+    let shadowMoved = false;
     const smooth = (curr: number, target: number, rate: number) =>
       curr + (target - curr) * (1 - Math.exp(-dt * rate));
 
     // --- 01 FORM ---
-    sourceDie.visible = !state.formCorpBust;
-    corpBust.visible = state.formCorpBust;
+    if (state.formCorpBust !== lastBustVisible) {
+      lastBustVisible = state.formCorpBust;
+      sourceDie.visible = !state.formCorpBust;
+      corpBust.visible = state.formCorpBust;
+      bustAnimTimer = 0;
+      shadowMoved = true;
+    }
+
     if (!state.formCorpBust) {
-      sourceDie.rotation.y = 0.58 + elapsed * 0.24;
-      sourceDie.position.y = 0.72 + Math.sin(elapsed * 1.4) * 0.025;
+      if (state.activeStation === 'form') {
+        dieAngleY += dt * 0.36;
+        diePosY = 0.72 + Math.sin(elapsed * 1.4) * 0.025;
+        sourceDie.rotation.y = dieAngleY;
+        sourceDie.position.y = diePosY;
+        shadowMoved = true;
+      } else {
+        // Settle cleanly to rest pose so idle Overview emits 0 shadow updates
+        const nextY = smooth(diePosY, 0.72, 8);
+        if (Math.abs(nextY - diePosY) > 0.0005) {
+          diePosY = nextY;
+          sourceDie.position.y = diePosY;
+          shadowMoved = true;
+        }
+      }
     } else {
-      // Deliberate ~12 Hz jittery stutter while bloated Corp Hologram is mounted
+      // Quantized ~10 Hz choppy step strictly on the purple hologram bust mesh itself!
+      // Main loop, OrbitControls, lighting, and UI stay silky-smooth 60 FPS.
       bustAnimTimer += dt;
-      if (bustAnimTimer >= 0.085) {
+      if (bustAnimTimer >= 0.1) {
         bustAnimTimer = 0;
-        corpBust.rotation.y += 0.14;
-        halo1.rotation.z += 0.22;
-        halo2.rotation.x -= 0.19;
+        corpBust.rotation.y += 0.16;
+        corpBust.position.y = 0.22 + (Math.round(Math.sin(elapsed * 18)) * 0.018);
+        bustHalos.rotation.z += 0.24;
+        bustHalos.rotation.x = Math.sin(elapsed * 14) * 0.12;
       }
     }
+
     const targetFormLever = state.formCorpBust ? 0.42 : -0.42;
-    formLeverAngle = smooth(formLeverAngle, targetFormLever, 12);
-    formLeverPivot.rotation.x = formLeverAngle;
+    const nextFormLever = smooth(formLeverAngle, targetFormLever, 12);
+    if (Math.abs(nextFormLever - formLeverAngle) > 0.0005) {
+      formLeverAngle = nextFormLever;
+      formLeverPivot.rotation.x = formLeverAngle;
+      shadowMoved = true;
+    }
 
     // --- 02 MIND ---
     const targetFan = state.activeStation === 'mind' ? 1 : 0;
-    fanAmount = smooth(fanAmount, targetFan, 7.5);
-    folderPivots.forEach((pivot, i) => {
-      const spread = (i - 0.5) * 0.135;
-      pivot.rotation.y = fanAmount * spread;
-      pivot.position.y = 0.075 + i * 0.042 + fanAmount * i * 0.015;
-    });
+    const nextFan = smooth(fanAmount, targetFan, 7.5);
+    if (Math.abs(nextFan - fanAmount) > 0.0005) {
+      fanAmount = nextFan;
+      folderPivots.forEach((pivot, i) => {
+        const spread = (i - 0.5) * 0.135;
+        pivot.rotation.y = fanAmount * spread;
+        pivot.position.y = 0.075 + i * 0.042 + fanAmount * i * 0.015;
+      });
+      shadowMoved = true;
+    }
 
     // --- 03 FRICTION ---
     if (state.frictionPatched !== lastPatchedApplied) {
       lastPatchedApplied = state.frictionPatched;
       capTopMat.map = state.frictionPatched ? keycapTexPatched : keycapTexBloat;
       capTopMat.needsUpdate = true;
-      stemA.material = state.frictionPatched ? accentEmeraldMat : accentCrimsonMat;
-      stemB.material = state.frictionPatched ? accentEmeraldMat : accentCrimsonMat;
-      ledMesh.material = state.frictionPatched ? accentEmeraldMat : accentCrimsonMat;
+      stemAndLed.material = state.frictionPatched ? accentEmeraldMat : accentCrimsonMat;
     }
-    // Damped spring keycap travel (-0.16u down and snappy return)
+
+    const prevKey = keycapOffset;
     const stiffness = state.frictionPatched ? 220 : 120;
     const damping = state.frictionPatched ? 20 : 14;
     const force = -stiffness * keycapOffset - damping * keycapVel;
     keycapVel += force * dt;
     keycapOffset = Math.max(-0.17, Math.min(0.02, keycapOffset + keycapVel * dt));
-    keycapGroup.position.y = keycapRestY + keycapOffset;
+    if (Math.abs(keycapOffset) < 0.0004 && Math.abs(keycapVel) < 0.004) {
+      keycapOffset = 0;
+      keycapVel = 0;
+    }
+    if (Math.abs(keycapOffset - prevKey) > 0.0004) {
+      keycapGroup.position.y = keycapRestY + keycapOffset;
+      shadowMoved = true;
+    }
 
     const targetOv = state.frictionPatched ? 0.42 : -0.42;
-    overrideAngle = smooth(overrideAngle, targetOv, 13);
-    ovPivot.rotation.x = overrideAngle;
+    const nextOv = smooth(overrideAngle, targetOv, 13);
+    if (Math.abs(nextOv - overrideAngle) > 0.0005) {
+      overrideAngle = nextOv;
+      ovPivot.rotation.x = overrideAngle;
+      shadowMoved = true;
+    }
 
     // --- 04 CRACK ---
     crackSim.clipped = state.crackSeamOpen;
     crackSim.duration = state.crackSeamOpen ? 1.28 : 4.82;
     const targetPlugY = state.crackSeamOpen ? 0.62 : 0.255;
-    plugY = smooth(plugY, targetPlugY, 10);
-    seamPlug.position.y = plugY;
-    seamPlug.visible = plugY < 0.59;
+    const nextPlugY = smooth(plugY, targetPlugY, 10);
+    if (Math.abs(nextPlugY - plugY) > 0.0005) {
+      plugY = nextPlugY;
+      seamPlug.position.y = plugY;
+      seamPlug.visible = plugY < 0.59;
+      shadowMoved = true;
+    }
     seamTrim.visible = state.crackSeamOpen;
 
     if (crackSim.running) {
-      // Visual run uses slightly brisk playback on the 4.82s detour only so it stays snappy?
-      // No — match the real 1.28s vs 4.82s wall-clock seconds honestly!
       crackSim.t += dt;
       const u = Math.min(1, crackSim.t / crackSim.duration);
       const [px, pz] = sampleCrackPath(u, state.crackSeamOpen);
       puckMesh.position.set(px, 0.145, pz);
+      shadowMoved = true;
 
-      if (crackSim.trailPts.length === 0 || Math.hypot(
-        px - crackSim.trailPts[crackSim.trailPts.length - 1][0],
-        pz - crackSim.trailPts[crackSim.trailPts.length - 1][1],
-      ) > 0.06) {
+      if (
+        crackSim.trailPts.length === 0 ||
+        Math.hypot(
+          px - crackSim.trailPts[crackSim.trailPts.length - 1][0],
+          pz - crackSim.trailPts[crackSim.trailPts.length - 1][1],
+        ) > 0.06
+      ) {
         crackSim.trailPts.push([px, pz]);
         if (crackSim.trailPts.length > trailCount) crackSim.trailPts.shift();
       }
@@ -928,29 +843,41 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
       if (u >= 1) {
         crackSim.running = false;
       }
+
+      trailInst.count = crackSim.trailPts.length;
+      trailInst.material = state.crackSeamOpen ? seamMagentaMat : mats.brassMat;
+      for (let i = 0; i < crackSim.trailPts.length; i++) {
+        const [tx, tz] = crackSim.trailPts[i];
+        dummy.position.set(tx, 0.15, tz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        trailInst.setMatrixAt(i, dummy.matrix);
+      }
+      trailInst.instanceMatrix.needsUpdate = true;
+    } else if (trailInst.material !== (state.crackSeamOpen ? seamMagentaMat : mats.brassMat)) {
+      trailInst.material = state.crackSeamOpen ? seamMagentaMat : mats.brassMat;
     }
-    trailInst.count = crackSim.trailPts.length;
-    trailInst.material = state.crackSeamOpen ? seamMagentaMat : brassMat;
-    for (let i = 0; i < crackSim.trailPts.length; i++) {
-      const [tx, tz] = crackSim.trailPts[i];
-      dummy.position.set(tx, 0.15, tz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      trailInst.setMatrixAt(i, dummy.matrix);
-    }
-    trailInst.instanceMatrix.needsUpdate = true;
 
     // --- 05 WORLD ---
     const openGlass = state.activeStation === 'world' || state.deckSplit;
     const targetGlassZ = openGlass ? 0.88 : 0.50;
-    glassAngle = smooth(glassAngle, targetGlassZ, 7.5);
-    glassPivot.position.z = glassAngle;
-    glassPivot.position.y = openGlass ? 0.24 : 0.28;
+    const nextGlassZ = smooth(glassZ, targetGlassZ, 7.5);
+    if (Math.abs(nextGlassZ - glassZ) > 0.0005) {
+      glassZ = nextGlassZ;
+      glassPivot.position.z = glassZ;
+      glassPivot.position.y = openGlass ? 0.24 : 0.28;
+    }
 
     const wantCartLift = state.activeStation === 'world' || state.hoveredStation === 'world';
-    cartLift = smooth(cartLift, wantCartLift ? 0.18 : 0.0, 8.5);
-    cartridgeGroup.position.y = 0.68 + cartLift;
+    const nextCartLift = smooth(cartLift, wantCartLift ? 0.18 : 0.0, 8.5);
+    if (Math.abs(nextCartLift - cartLift) > 0.0005) {
+      cartLift = nextCartLift;
+      cartridgeGroup.position.y = 0.68 + cartLift;
+      shadowMoved = true;
+    }
+
+    return shadowMoved;
   }
 
   function dispose() {
@@ -965,12 +892,4 @@ export function createArtifacts(upperDeck: THREE.Group): ArtifactsHandle {
     update,
     dispose,
   };
-}
-
-function rubberMatSafe(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: '#0e1117',
-    roughness: 0.9,
-    metalness: 0.04,
-  });
 }

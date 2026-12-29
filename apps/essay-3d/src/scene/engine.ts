@@ -21,6 +21,9 @@ export interface ConsoleSnapshot {
   vramMb: number;
   drawCalls: number;
   triangles: number;
+  textures: number;
+  geometries: number;
+  shadowUpdates: number;
   webglOk: boolean;
 }
 
@@ -78,7 +81,8 @@ export class BackstageConsoleEngine {
 
   // Telemetry & camera tween
   private fpsSmooth = 60;
-  private throttleAccum = 0;
+  private shadowDirty = true;
+  private shadowUpdates = 0;
   private lastCrackNotify = 0;
   private reticleTarget = new THREE.Vector3(0, 0.24, 0.2);
 
@@ -129,13 +133,15 @@ export class BackstageConsoleEngine {
 
     this.webglOk = true;
     const renderer = this.renderer;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0f1217');
@@ -172,7 +178,12 @@ export class BackstageConsoleEngine {
     const lighting = setupStudioLighting(scene, renderer);
     this.lightingDispose = lighting.dispose;
     this.consoleRig = createConsoleRig(scene, lighting.underDeckLight);
-    this.artifacts = createArtifacts(this.consoleRig.upperDeck);
+    this.artifacts = createArtifacts(
+      this.consoleRig.upperDeck,
+      this.consoleRig.materials,
+      this.consoleRig.buckets,
+    );
+    this.consoleRig.finalizeStaticMeshes();
 
     // Sync initial OLED screen
     this.syncOled();
@@ -230,14 +241,22 @@ export class BackstageConsoleEngine {
     this.activeStation = id;
     const meta = STATIONS[id];
     this.reticleTarget.set(...meta.reticlePos);
+    // Auto-reset satirical Corp Bust whenever leaving 01 Form (incl. Overview / Reset View)
+    if (id !== 'form' && this.formCorpBust) {
+      this.formCorpBust = false;
+      this.shadowDirty = true;
+    }
     if (id === 'world') {
       this.deckSplit = true;
+      this.shadowDirty = true;
     } else if (id === 'overview') {
       this.deckSplit = false;
+      this.shadowDirty = true;
     }
     if (id === 'crack') {
       this.replayCrack(false);
     }
+    this.shadowDirty = true;
     this.tweenTo(id);
     this.callbacks.onMikeSay(meta.introLine);
     this.syncOled();
@@ -250,9 +269,10 @@ export class BackstageConsoleEngine {
 
   public toggleCorpBust(force?: boolean) {
     this.formCorpBust = typeof force === 'boolean' ? force : !this.formCorpBust;
+    this.shadowDirty = true;
     if (this.formCorpBust) {
       this.callbacks.onMikeSay(
-        'Corp Hologram mounted: 4,820 MB VRAM spike, frame rate throttled to 14 FPS. Happy now?',
+        'Simulated bloat mounted on the bust only (4,820 MB). The console stays smooth at 60 FPS.',
       );
     } else {
       this.callbacks.onMikeSay(
@@ -265,6 +285,7 @@ export class BackstageConsoleEngine {
 
   public toggleFrictionOverride(force?: boolean) {
     this.frictionPatched = typeof force === 'boolean' ? force : !this.frictionPatched;
+    this.shadowDirty = true;
     if (this.frictionPatched) {
       this.lastLatencyMs = 1;
       this.latencies = [...this.latencies.slice(-11), 2, 1];
@@ -285,6 +306,7 @@ export class BackstageConsoleEngine {
   public pressKeycap() {
     if (this.frictionBusy) return;
     this.artifacts?.triggerKeycapPress();
+    this.shadowDirty = true;
     const t0 = performance.now();
 
     if (!this.frictionPatched) {
@@ -323,6 +345,7 @@ export class BackstageConsoleEngine {
   public replayCrack(announce = true) {
     if (!this.artifacts) return;
     const { expectedTimeSec } = this.artifacts.triggerCrackRun();
+    this.shadowDirty = true;
     this.crackLastTime = `${expectedTimeSec.toFixed(2)}s`;
     if (announce) {
       this.callbacks.onMikeSay(
@@ -337,6 +360,7 @@ export class BackstageConsoleEngine {
 
   public toggleDeckCutaway(split?: boolean) {
     this.deckSplit = typeof split === 'boolean' ? split : !this.deckSplit;
+    this.shadowDirty = true;
     this.callbacks.onMikeSay(
       this.deckSplit
         ? 'Upper deck lifted. Dark lower chassis runs the gears and server chores.'
@@ -348,6 +372,7 @@ export class BackstageConsoleEngine {
 
   private getSnapshot(): ConsoleSnapshot {
     const info = this.renderer?.info.render;
+    const mem = this.renderer?.info.memory;
     const crackProg = this.artifacts?.getCrackProgress();
     return {
       activeStation: this.activeStation,
@@ -362,10 +387,13 @@ export class BackstageConsoleEngine {
       crackLastTime: crackProg?.running ? crackProg.elapsedDisplay : this.crackLastTime,
       deckSplit: this.deckSplit,
       deckLift: Number(this.deckLift.toFixed(3)),
-      fps: this.formCorpBust ? 14 : Math.max(1, Math.min(60, Math.round(this.fpsSmooth))),
+      fps: Math.max(1, Math.min(60, Math.round(this.fpsSmooth))),
       vramMb: this.formCorpBust ? 4820 : 0.14,
       drawCalls: info?.calls ?? 0,
       triangles: info?.triangles ?? 0,
+      textures: mem?.textures ?? 0,
+      geometries: mem?.geometries ?? 0,
+      shadowUpdates: this.shadowUpdates,
       webglOk: this.webglOk,
     };
   }
@@ -417,6 +445,9 @@ export class BackstageConsoleEngine {
       'vramMb',
       'drawCalls',
       'triangles',
+      'textures',
+      'geometries',
+      'shadowUpdates',
       'webglOk',
     ];
     for (const k of propKeys) {
@@ -520,7 +551,7 @@ export class BackstageConsoleEngine {
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h, false);
     if (this.activeStation === 'overview' && !this.tween.active) {
       const preset = this.getCameraPreset('overview');
@@ -549,19 +580,10 @@ export class BackstageConsoleEngine {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     const elapsed = this.timer.getElapsed();
 
-    // Update FPS tracker
+    // Update real smooth FPS tracker (never artificially throttled!)
     if (rawDt > 0.0001) {
       const inst = Math.min(60, 1 / rawDt);
       this.fpsSmooth = this.fpsSmooth * 0.9 + inst * 0.1;
-    }
-
-    // Intentionally throttle visual rendering to ~14 FPS during mocked Corp Bust bloat
-    if (this.formCorpBust) {
-      this.throttleAccum += rawDt;
-      if (this.throttleAccum < 0.071) return;
-      this.throttleAccum = 0;
-    } else {
-      this.throttleAccum = 0;
     }
 
     // Smooth camera tween (cubic ease-out)
@@ -575,20 +597,29 @@ export class BackstageConsoleEngine {
 
     this.controls.update();
 
-    // Smooth two-deck cutaway lift
+    // Smooth two-deck cutaway lift (only dirties shadow map while moving)
+    const prevLift = this.deckLift;
     const targetLift = this.deckSplit ? 1 : 0;
     this.deckLift += (targetLift - this.deckLift) * (1 - Math.exp(-dt * 8.5));
     if (Math.abs(targetLift - this.deckLift) < 0.001) this.deckLift = targetLift;
+    const deckMoved = Math.abs(this.deckLift - prevLift) > 0.0005;
 
     this.consoleRig?.update(dt, elapsed, this.deckLift, this.reticleTarget);
-    this.artifacts?.update(dt, elapsed, {
+    const artifactsMoved = this.artifacts?.update(dt, elapsed, {
       activeStation: this.activeStation,
       hoveredStation: this.hoveredStation,
       formCorpBust: this.formCorpBust,
       frictionPatched: this.frictionPatched,
       crackSeamOpen: this.crackSeamOpen,
       deckSplit: this.deckSplit,
-    });
+    }) ?? false;
+
+    // On-demand shadow map update: zero shadow passes on idle / orbit-drag frames
+    if (this.shadowDirty || deckMoved || artifactsMoved) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowDirty = false;
+      this.shadowUpdates += 1;
+    }
 
     this.renderer.render(this.scene, this.camera);
 

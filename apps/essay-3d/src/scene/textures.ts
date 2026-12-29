@@ -372,24 +372,32 @@ export function createOledTelemetryDisplay(): OledDisplayHandle {
     ctx.strokeRect(8, 8, 496, 144);
 
     // Header bar
-    ctx.fillStyle = s.corpBust ? 'rgba(244,63,94,0.2)' : 'rgba(201,150,59,0.14)';
+    ctx.fillStyle = s.corpBust ? 'rgba(244,63,94,0.22)' : 'rgba(201,150,59,0.14)';
     ctx.fillRect(10, 10, 492, 34);
 
     ctx.fillStyle = s.corpBust ? '#fb7185' : '#eab354';
-    ctx.font = '700 18px "Cascadia Code", "SF Mono", Consolas, monospace';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText(s.corpBust ? 'ALERT: HOLOGRAM BLOAT' : `ACTIVE: ${s.stationLabel.toUpperCase()}`, 22, 27);
+    if (s.corpBust) {
+      ctx.font = '700 15px "Cascadia Code", "SF Mono", Consolas, monospace';
+      ctx.fillText('SIMULATED BLOAT: 14 FPS (BUST ONLY)', 20, 27);
+    } else {
+      ctx.font = '700 18px "Cascadia Code", "SF Mono", Consolas, monospace';
+      ctx.fillText(`ACTIVE: ${s.stationLabel.toUpperCase()}`, 22, 27);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = s.deckSplit ? '#eab354' : '#8b95a6';
+      ctx.fillText(s.deckSplit ? 'DECKS: SPLIT' : 'DECKS: LOCKED', 490, 27);
+    }
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = s.deckSplit ? '#eab354' : '#8b95a6';
-    ctx.fillText(s.deckSplit ? 'DECKS: SPLIT' : 'DECKS: LOCKED', 490, 27);
-
-    // Telemetry columns
+    // Telemetry columns (real viewport FPS stays smooth; bust readout is clearly labeled SIM)
     const cols: Array<{ label: string; value: string; color: string }> = [
-      { label: 'FPS', value: String(s.fps), color: s.corpBust ? '#f43f5e' : '#34d399' },
       {
-        label: 'VRAM',
+        label: s.corpBust ? 'REAL FPS' : 'FPS',
+        value: String(s.fps),
+        color: '#34d399',
+      },
+      {
+        label: s.corpBust ? 'BUST VRAM' : 'VRAM',
         value: s.vramMb >= 10 ? `${s.vramMb.toLocaleString()}MB` : `${s.vramMb.toFixed(2)}MB`,
         color: s.corpBust ? '#f43f5e' : '#e5e9f0',
       },
